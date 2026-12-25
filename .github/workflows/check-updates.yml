@@ -1,0 +1,40 @@
+# 定时检查 ImmortalWrt 上游源码是否有更新，有更新则触发主编译工作流
+# 默认每周一 02:00（北京时间，UTC 周日 18:00）检查一次
+# 仅监控 openwrt-25.12 分支；状态文件 state/immortalwrt-head.txt 由主编译成功后写入
+
+name: Check ImmortalWrt upstream updates
+
+on:
+  schedule:
+    - cron: '0 18 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        run: |
+          # 直接用 git clone 自动匹配服务端对象格式（SHA-256），避免 actions/checkout 的 SHA-1 冲突
+          git clone --depth=1 "https://github.com/${{ github.repository }}.git" .
+
+      - name: Check upstream commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BRANCH="openwrt-25.12"
+          HEAD_SHA="$(git ls-remote "https://github.com/immortalwrt/immortalwrt.git" "refs/heads/${BRANCH}" | awk '{print $1}')"
+          [ -n "$HEAD_SHA" ] || { echo "!! 无法获取上游 HEAD"; exit 1; }
+          LAST_SHA="$(cat state/immortalwrt-head.txt 2>/dev/null || true)"
+          echo "==> 上游 $BRANCH HEAD: $HEAD_SHA"
+          echo "==> 上次成功编译记录: ${LAST_SHA:-（空，首次建立基线）}"
+          if [ "$HEAD_SHA" = "$LAST_SHA" ]; then
+            echo "==> 无更新，跳过编译"
+            exit 0
+          fi
+          echo "==> 检测到上游更新，触发双版本编译工作流"
+          gh workflow run build-immortalwrt-rax3000m-emmc.yml --ref main

@@ -55,9 +55,11 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_name }}
+        run: |
+          # 直接用 git clone 自动匹配服务端对象格式（SHA-256），避免 actions/checkout 的 SHA-1 冲突
+          git clone --depth=1 "https://github.com/${{ github.repository }}.git" .
+          echo "==> 已检出仓库文件："
+          find . -maxdepth 3 -type f -not -path './.git/*'
 
       - name: Install build dependencies
         run: |

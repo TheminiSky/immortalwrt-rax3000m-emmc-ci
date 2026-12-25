@@ -33,13 +33,10 @@ done
 sed -i 's/option timeout 30/option timeout 60/g' package/system/rpcd/files/rpcd.config 2>/dev/null || true
 sed -i 's/20) \* 1000/60) \* 1000/g' feeds/luci/modules/luci-base/htdocs/luci-static/resources/rpc.js 2>/dev/null || true
 
-# ===== 替换官方 golang 为 kenzok8 的 1.27 分支（kenzo / small 中 Go 类插件需要）=====
-if [ -d feeds/packages/lang/golang ]; then
-  echo "==> 替换 golang：官方 → kenzok8 1.27"
-  rm -rf feeds/packages/lang/golang
-  git clone --depth=1 -b 1.27 https://github.com/kenzok8/golang.git feeds/packages/lang/golang || \
-    echo "!! golang 1.27 替换失败，沿用官方 golang"
-fi
+# ===== golang 保持官方多版本目录不变 =====
+# ImmortalWrt 25.12 官方 feeds/packages/lang/golang 已自带 golang1.27（Go 1.27.5），
+#  kenzo/small 中 Go 类插件的 PKG_BUILD_DEPENDS:=golang1.27/host 由官方包直接满足。
+#  不要用 kenzok8/golang 覆盖整个目录：那会删掉 golang1.27 子包导致依赖报错。
 
 # ===== 预置 AdGuardHome 核心二进制（ARM64，免首次联网下载）=====
 # 放到 luci-app-adguardhome-tk 的默认 binpath：/usr/bin/AdGuardHome/AdGuardHome

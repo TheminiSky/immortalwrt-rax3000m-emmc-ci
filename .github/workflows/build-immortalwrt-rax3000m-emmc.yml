@@ -1,7 +1,7 @@
 # GitHub Actions 云端编译 ImmortalWrt 固件（CMCC RAX3000M eMMC 版）
 # 使用方法：
 #   1. 本仓库已含工作流与 scripts/diy.sh（第三方软件源配置）
-#   2. 仓库 → Actions → "Build ImmortalWrt CMCC RAX3000M eMMC" → Run workflow
+#   2. 仓库 → Actions → "Build ImmortalWrt CMCC RAX3000M eMMC (无 Docker)" → Run workflow
 #   3. 编译完成后在本次运行的 Artifacts 中下载 immortalwrt-rax3000m-emmc 压缩包
 #
 # 默认基于 ImmortalWrt 25.12，rootfs 10GB（适配 64G eMMC），预装指定基础包与中文语言包（DDNSTO/Lucky 由语言包依赖自动安装）。
@@ -11,7 +11,7 @@
 # 首次启动自定义脚本（uci-defaults）在 files/etc/uci-defaults/99-custom 中配置；
 # Wi-Fi / 管理密码 / PPPoE 等敏感项建议在仓库 Secrets 中设置，避免明文入仓。
 
-name: Build ImmortalWrt CMCC RAX3000M eMMC
+name: Build ImmortalWrt CMCC RAX3000M eMMC (无 Docker)
 
 on:
   workflow_dispatch:

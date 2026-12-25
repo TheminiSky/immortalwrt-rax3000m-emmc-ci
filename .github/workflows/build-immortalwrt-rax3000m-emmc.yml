@@ -148,7 +148,9 @@ jobs:
             'CONFIG_TARGET_mediatek_filogic=y' \
             'CONFIG_TARGET_mediatek_filogic_DEVICE_cmcc_rax3000m=y' \
             "CONFIG_TARGET_ROOTFS_PARTSIZE=${ROOTFS_SIZE}" \
+            'CONFIG_DEVEL=y' \
             'CONFIG_CCACHE=y' \
+            "CONFIG_CCACHE_DIR=\"$PWD/.ccache\"" \
             'CONFIG_IB=y' \
             > .config
           printf '%s\n' \
@@ -237,8 +239,11 @@ jobs:
           # 在 defconfig 之前记录所有显式请求的包名（含上方内置清单与 EXTRA_PACKAGES）
           grep -E '^CONFIG_PACKAGE_[^=]+=y$' .config | sed -E 's/^CONFIG_PACKAGE_(.+)=y$/\1/' | sort -u > /tmp/requested-pkgs.txt
           make defconfig
-          echo "==> 确认目标与分区大小："
-          grep -E 'CONFIG_TARGET_mediatek_filogic_DEVICE_cmcc_rax3000m|CONFIG_TARGET_ROOTFS_PARTSIZE|CONFIG_CCACHE=' .config
+          echo "==> 确认目标与分区大小与 ccache 开关："
+          grep -E 'CONFIG_TARGET_mediatek_filogic_DEVICE_cmcc_rax3000m|CONFIG_TARGET_ROOTFS_PARTSIZE|CONFIG_DEVEL=|CONFIG_CCACHE' .config || true
+          # CONFIG_CCACHE 的菜单可见性依赖 CONFIG_DEVEL，若未生效 Kconfig 会静默丢弃，必须强校验
+          grep -q '^CONFIG_DEVEL=y$' .config || { echo "!! CONFIG_DEVEL 未启用，终止（避免 ccache 被静默丢弃）"; exit 1; }
+          grep -q '^CONFIG_CCACHE=y$' .config || { echo "!! CONFIG_CCACHE 未启用，终止"; exit 1; }
           # 严格校验：显式指定的包若有任何一个被 defconfig 因依赖不满足而丢弃，立即失败止损（避免数小时后产出缺包固件）
           MISSING_PKGS=""
           while IFS= read -r p; do
@@ -265,8 +270,10 @@ jobs:
 
       - name: Build firmware
         run: |
+          mkdir -p "$CCACHE_DIR"
           cd openwrt
-          echo "==> 使用 $(nproc) 线程编译"
+          echo "==> 使用 $(nproc) 线程编译（已启用 ccache: $CCACHE_DIR）"
+          ccache -z || true
           make -j$(nproc) || make -j1 || make -j1 V=s
 
       # 主编译一完成立即保存缓存，避免后续 ImageBuilder/发布步骤失败导致编译缓存丢失（改用 restore+save 分开管理）
@@ -275,7 +282,13 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: openwrt/staging_dir
-          key: toolchain-${{ runner.os }}-${{ inputs.branch || 'openwrt-25.12' }}-v1
+          key: toolchain-${{ runner.os }}-${{ inputs.branch || 'openwrt-25.12' }}-${{ github.run_id }}
+
+      - name: Report ccache stats
+        run: |
+          mkdir -p "$CCACHE_DIR"
+          ccache -s || true
+          du -sh "$CCACHE_DIR" || true
 
       - name: Save ccache immediately
         continue-on-error: true

@@ -29,6 +29,10 @@ for line in $EXTRA_FEEDS; do
   ./scripts/feeds install -a -p "$name" || { echo "!! 第三方源 $name 安装失败，跳过"; continue; }
 done
 
+# ===== 调大 rpcd / LuCI RPC 超时（软件包页面等重操作不易超时）=====
+sed -i 's/option timeout 30/option timeout 60/g' package/system/rpcd/files/rpcd.config 2>/dev/null || true
+sed -i 's/20) \* 1000/60) \* 1000/g' feeds/luci/modules/luci-base/htdocs/luci-static/resources/rpc.js 2>/dev/null || true
+
 # ===== 替换官方 golang 为 kenzok8 的 1.27 分支（kenzo / small 中 Go 类插件需要）=====
 if [ -d feeds/packages/lang/golang ]; then
   echo "==> 替换 golang：官方 → kenzok8 1.27"

@@ -219,10 +219,6 @@ jobs:
           for p in ${EXTRA_PACKAGES}; do
             echo "CONFIG_PACKAGE_${p}=y" >> .config
           done
-          # 禁用 eBPF/LLVM 工具链：当前所有预装包均不依赖 eBPF，避免白编 LLVM 21.x（耗时 1 小时+）
-          echo 'CONFIG_BPF_TOOLCHAIN_NONE=y' >> .config
-          echo '# CONFIG_USE_LLVM_BUILD is not set' >> .config
-          echo '# CONFIG_BUILD_ALL_HOST_TOOLS is not set' >> .config
           make defconfig
           echo "==> 确认目标与分区大小："
           grep -E 'CONFIG_TARGET_mediatek_filogic_DEVICE_cmcc_rax3000m|CONFIG_TARGET_ROOTFS_PARTSIZE|CONFIG_CCACHE=' .config

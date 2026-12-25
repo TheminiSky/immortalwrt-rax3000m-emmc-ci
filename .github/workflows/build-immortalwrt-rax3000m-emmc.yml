@@ -4,7 +4,7 @@
 #   2. 仓库 → Actions → "Build ImmortalWrt CMCC RAX3000M eMMC (双版本)" → Run workflow
 #   3. 一次编译同时产出「无 Docker 精简版」与「含 Docker 版」，分别上传 Artifacts 并发布到 Releases
 #
-# 默认基于 ImmortalWrt 25.12，rootfs 10GB（适配 64G eMMC），预装指定基础包、AdGuardHome 插件（-tk，含预置核心）、DDNSTO、Lucky 及其中文包。
+# 默认基于 ImmortalWrt 25.12，rootfs 10GB（适配 64G eMMC），预装指定基础包、AdGuardHome 插件（-tk，含预置核心）、DDNSTO、Lucky、Argon 主题及常用 LuCI 插件（DiskMan/Ttyd/FileManager/HomeProxy/UPnP/Autoreboot/AttendedSysupgrade）与中文包。
 # 如需额外内置组件，在 extra_packages 里填空格分隔的包名，例如：
 #   docker-compose luci-i18n-dockerman-zh-cn
 # 一次全量编译含 Docker 版并生成 ImageBuilder，再用 ImageBuilder 组装无 Docker 精简版（剔除 docker/dockerd/docker-compose/containerd/runc/dockerman）。
@@ -186,15 +186,31 @@ jobs:
             'CONFIG_PACKAGE_logd=y' \
             'CONFIG_PACKAGE_luci=y' \
             'CONFIG_PACKAGE_luci-app-adguardhome-tk=y' \
+            'CONFIG_PACKAGE_luci-app-attendedsysupgrade=y' \
+            'CONFIG_PACKAGE_luci-app-autoreboot=y' \
             'CONFIG_PACKAGE_luci-app-ddnsto=y' \
+            'CONFIG_PACKAGE_luci-app-diskman=y' \
             'CONFIG_PACKAGE_luci-app-dockerman=y' \
+            'CONFIG_PACKAGE_luci-app-filemanager=y' \
+            'CONFIG_PACKAGE_luci-app-homeproxy=y' \
             'CONFIG_PACKAGE_luci-app-lucky=y' \
+            'CONFIG_PACKAGE_luci-app-ttyd=y' \
+            'CONFIG_PACKAGE_luci-app-upnp=y' \
             'CONFIG_PACKAGE_luci-i18n-adguardhome-tk-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-argon-config-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-attendedsysupgrade-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-autoreboot-zh-cn=y' \
             'CONFIG_PACKAGE_luci-i18n-ddnsto-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-diskman-zh-cn=y' \
             'CONFIG_PACKAGE_luci-i18n-dockerman-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-filemanager-zh-cn=y' \
             'CONFIG_PACKAGE_luci-i18n-firewall-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-homeproxy-zh-cn=y' \
             'CONFIG_PACKAGE_luci-i18n-lucky-zh-cn=y' \
             'CONFIG_PACKAGE_luci-i18n-package-manager-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-ttyd-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-upnp-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-theme-argon=y' \
             'CONFIG_PACKAGE_lucky=y' \
             'CONFIG_PACKAGE_mkf2fs=y' \
             'CONFIG_PACKAGE_mt7981-wo-firmware=y' \

@@ -290,7 +290,7 @@ jobs:
           ls -lh artifacts-docker
 
       - name: Upload firmware (lite)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: immortalwrt-rax3000m-emmc-lite
           path: artifacts-lite/*
@@ -298,7 +298,7 @@ jobs:
           retention-days: 30
 
       - name: Upload firmware (docker)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: immortalwrt-rax3000m-emmc-docker
           path: artifacts-docker/*

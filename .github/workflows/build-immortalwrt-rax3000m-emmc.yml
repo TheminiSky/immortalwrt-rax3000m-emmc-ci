@@ -91,7 +91,7 @@ jobs:
           ./scripts/feeds install -a
 
       - name: Cache toolchain (staging_dir)
-        uses: actions/cache@v5
+        uses: actions/cache/restore@v5
         with:
           path: openwrt/staging_dir
           key: toolchain-${{ runner.os }}-${{ inputs.branch || 'openwrt-25.12' }}-v1
@@ -106,10 +106,10 @@ jobs:
           fi
 
       - name: Cache ccache
-        uses: actions/cache@v5
+        uses: actions/cache/restore@v5
         with:
           path: openwrt/.ccache
-          key: ccache-${{ runner.os }}-${{ inputs.branch || 'openwrt-25.12' }}-${{ github.sha }}
+          key: ccache-${{ runner.os }}-${{ inputs.branch || 'openwrt-25.12' }}-${{ github.run_id }}
           restore-keys: |
             ccache-${{ runner.os }}-${{ inputs.branch || 'openwrt-25.12' }}-
 
@@ -243,6 +243,21 @@ jobs:
           echo "==> 使用 $(nproc) 线程编译"
           make -j$(nproc) || make -j1 || make -j1 V=s
 
+      # 主编译一完成立即保存缓存，避免后续 ImageBuilder/发布步骤失败导致编译缓存丢失（改用 restore+save 分开管理）
+      - name: Save toolchain cache immediately
+        continue-on-error: true
+        uses: actions/cache/save@v5
+        with:
+          path: openwrt/staging_dir
+          key: toolchain-${{ runner.os }}-${{ inputs.branch || 'openwrt-25.12' }}-v1
+
+      - name: Save ccache immediately
+        continue-on-error: true
+        uses: actions/cache/save@v5
+        with:
+          path: openwrt/.ccache
+          key: ccache-${{ runner.os }}-${{ inputs.branch || 'openwrt-25.12' }}-${{ github.run_id }}
+
       - name: Build lite variant (ImageBuilder)
         run: |
           mkdir -p ib
@@ -250,12 +265,38 @@ jobs:
           IB_DIR="$(find ib -maxdepth 1 -type d -name '*-imagebuilder-*' | head -n1)"
           [ -n "$IB_DIR" ] || { echo "!! 未找到 ImageBuilder 目录"; exit 1; }
           echo "==> ImageBuilder：$IB_DIR"
-          # 并集 .config 中去掉 4 个 Docker 包，其余全部装入精简版
-          LITE_PKGS="$(grep -E '^CONFIG_PACKAGE_[^=]+=y$' openwrt/.config \
+
+          # 先生成 IB 本地包索引（packages/Packages 文本索引与 packages.adb）
+          (cd "$IB_DIR" && make package_index)
+
+          # .config 中大量 CONFIG_PACKAGE_*=y 是内部 Kconfig 子开关（如 MAC80211_DEBUGFS、TAR_GZIP、
+          # dnsmasq_full_dnssec、passwall_INCLUDE_Xray），并不是真实软件包，直接传给 PACKAGES 会导致
+          # apk 报 "no such package"（Error 47）。这里与 IB 真实包索引的 Package: 集合取交集过滤。
+          awk '/^Package: /{print $2}' "$IB_DIR/packages/Packages" | sort -u > ib-real-pkgs.txt
+          grep -E '^CONFIG_PACKAGE_[^=]+=y$' openwrt/.config \
             | sed -E 's/^CONFIG_PACKAGE_(.+)=y$/\1/' \
             | grep -vE '^(docker|dockerd|luci-app-dockerman|luci-i18n-dockerman-zh-cn)$' \
-            | tr '\n' ' ')"
-          echo "==> 精简版包数量：$(echo $LITE_PKGS | wc -w)"
+            | sort -u \
+            | grep -Fxf ib-real-pkgs.txt > lite-pkgs.txt || true
+
+          # IB 会自动合并 DEFAULT_PACKAGES（如默认的 dnsmasq、wpad-basic），与已启用的替代包（如 dnsmasq-full、
+          # wpad-openssl）同时传入会互斥冲突。对不在精简集里的默认包用 IB 的 -包名 语法排除（kernel/base-files 除外）。
+          DEFAULT_PKGS="$(cd "$IB_DIR" && make -s info 2>/dev/null | sed -n 's/^[[:space:]]*Default Packages:[[:space:]]*//p' | tr ' ' '\n' | sed 's/=.*//' || true)"
+          EXCLUDES=""
+          for dp in $DEFAULT_PKGS; do
+            case "$dp" in kernel|base-files|"") continue ;; esac
+            if ! grep -qxF "$dp" lite-pkgs.txt; then
+              EXCLUDES="$EXCLUDES -$dp"
+            fi
+          done
+          # 兜底：若 info 未输出 Default Packages，手动排除 dnsmasq 避免与 dnsmasq-full 冲突
+          if [ -z "$DEFAULT_PKGS" ] && grep -qxF 'dnsmasq-full' lite-pkgs.txt; then
+            EXCLUDES="$EXCLUDES -dnsmasq"
+          fi
+
+          LITE_PKGS="$(tr '\n' ' ' < lite-pkgs.txt)$EXCLUDES"
+          echo "==> 精简版包数量：$(wc -l < lite-pkgs.txt)（已过滤非软件包配置项与 Docker 四包）"
+          echo "==> 排除的冲突默认包：$EXCLUDES"
           # 关键：ImageBuilder 不会自动继承主编译的 openwrt/files/，必须显式通过 FILES 传入，
           # 否则精简版会丢失 /etc/uci-defaults/99-custom、/etc/custom.conf 与预置 AdGuardHome 核心
           (cd "$IB_DIR" && make image PROFILE=cmcc_rax3000m PACKAGES="$LITE_PKGS" \

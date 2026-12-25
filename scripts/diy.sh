@@ -8,6 +8,7 @@ sed -i 's/192.168.1.1/192.168.0.1/g' package/base-files/files/bin/config_generat
 # 追加条目后会自动写入 feeds.conf.default、更新并安装该源；
 # 要在固件中内置其中的包，再到工作流的 .config 里启用（如 CONFIG_PACKAGE_luci-app-ddnsto=y）。
 EXTRA_FEEDS="
+adguardhome|https://github.com/w9315273/luci-app-adguardhome.git|main
 ddnsto|https://github.com/linkease/ddnsto-openwrt-package.git|main
 lucky|https://github.com/gdy666/luci-app-lucky.git|main
 "

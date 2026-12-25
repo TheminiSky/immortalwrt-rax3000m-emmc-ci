@@ -47,10 +47,9 @@ if [ -f /etc/custom.conf ]; then
 fi
 
 # ===== AdGuardHome 核心兼容 =====
-# 当同时安装 adguardhome 核心包与 luci-app-adguardhome-tk 时：
-#   - 核心包把二进制装到 /usr/bin/AdGuardHome（文件），并自带 /etc/init.d/adguardhome
-#   - 插件默认 binpath=/usr/bin/AdGuardHome/AdGuardHome（把核心文件当成了目录），且自带 /etc/init.d/AdGuardHome
-# 结果：插件识别不到核心，且两套 init 会抢 53/3000 端口。这里自动修正并统一由插件的 init 管理。
+# 固件已预置核心到 /usr/bin/AdGuardHome/AdGuardHome（目录），与插件默认 binpath 一致，
+# 因此正常情况下本段不会触发；仅当用户额外安装独立 adguardhome 核心包（/usr/bin/AdGuardHome 为文件）时，
+# 自动把 binpath 指向该二进制并禁用核心包自带的 init，避免两套 init 抢 53/3000 端口。
 if [ -f /etc/config/AdGuardHome ] && [ -f /usr/bin/AdGuardHome ]; then
   current_bin="$(uci -q get AdGuardHome.AdGuardHome.binpath 2>/dev/null)"
   if [ -z "$current_bin" ] || [ ! -f "$current_bin" ]; then
@@ -75,11 +74,14 @@ if ! grep -q '^options mt7915e wed_enable=Y' /etc/modules.conf 2>/dev/null; then
   echo 'options mt7915e wed_enable=Y' >> /etc/modules.conf
 fi
 
-# ===== apk 软件源切换为国内镜像（中科大 USTC）并预热索引 =====
-# 只替换官方 ImmortalWrt 源，第三方源（GitHub）保持不变；如需恢复官方源反向替换即可
+# ===== apk 软件源切换为国内镜像（vsean，ImmortalWrt 官方镜像）并预热索引 =====
+# 25.12 源码分支的版本号为 25.12-SNAPSHOT，USTC 镜像仅同步正式版（releases/25.12.x），
+# 没有 releases/25.12-SNAPSHOT，会导致 apk update 与「软件包」页面 404；
+# mirrors.vsean.net/openwrt 完整同步 releases/25.12-SNAPSHOT，可正常安装软件包。
+# 只替换官方 ImmortalWrt 源，第三方源保持不变；如需恢复官方源反向替换即可。
 if [ -f /etc/apk/repositories.d/distfeeds.list ]; then
-  sed -e 's|https://downloads.immortalwrt.org|https://mirrors.ustc.edu.cn/immortalwrt|g' \
-      -e 's|https://mirrors.vsean.net/openwrt|https://mirrors.ustc.edu.cn/immortalwrt|g' \
+  sed -e 's|https://downloads.immortalwrt.org|https://mirrors.vsean.net/openwrt|g' \
+      -e 's|https://mirrors.ustc.edu.cn/immortalwrt|https://mirrors.vsean.net/openwrt|g' \
       /etc/apk/repositories.d/distfeeds.list > /tmp/distfeeds.list.new && \
     mv /tmp/distfeeds.list.new /etc/apk/repositories.d/distfeeds.list
 fi

@@ -46,6 +46,23 @@ if [ -f /etc/custom.conf ]; then
   fi
 fi
 
+# ===== AdGuardHome 核心兼容 =====
+# 当同时安装 adguardhome 核心包与 luci-app-adguardhome-tk 时：
+#   - 核心包把二进制装到 /usr/bin/AdGuardHome（文件），并自带 /etc/init.d/adguardhome
+#   - 插件默认 binpath=/usr/bin/AdGuardHome/AdGuardHome（把核心文件当成了目录），且自带 /etc/init.d/AdGuardHome
+# 结果：插件识别不到核心，且两套 init 会抢 53/3000 端口。这里自动修正并统一由插件的 init 管理。
+if [ -f /etc/config/AdGuardHome ] && [ -f /usr/bin/AdGuardHome ]; then
+  current_bin="$(uci -q get AdGuardHome.AdGuardHome.binpath 2>/dev/null)"
+  if [ -z "$current_bin" ] || [ ! -f "$current_bin" ]; then
+    uci set AdGuardHome.AdGuardHome.binpath='/usr/bin/AdGuardHome'
+    uci commit AdGuardHome
+  fi
+  if [ -x /etc/init.d/adguardhome ]; then
+    /etc/init.d/adguardhome disable >/dev/null 2>&1
+    /etc/init.d/adguardhome stop >/dev/null 2>&1
+  fi
+fi
+
 # ===== 方式二：直接在此填写（取消注释并填自己的值，切勿提交真实密码）=====
 # uci set wireless.default_radio0.ssid='你的WiFi名称'
 # uci set wireless.default_radio0.encryption='psk2'

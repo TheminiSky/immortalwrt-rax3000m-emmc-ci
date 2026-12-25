@@ -20,92 +20,13 @@ jobs:
       - name: Check config
         working-directory: openwrt
         run: |
-          printf '%s\n' 'CONFIG_TARGET_mediatek=y' 'CONFIG_TARGET_mediatek_filogic=y' 'CONFIG_TARGET_mediatek_filogic_DEVICE_cmcc_rax3000m=y' 'CONFIG_PACKAGE_libustream-openssl=y' 'CONFIG_PACKAGE_docker=y' 'CONFIG_PACKAGE_dockerd=y' 'CONFIG_PACKAGE_luci=y' 'CONFIG_PACKAGE_luci-app-adguardhome-tk=y' 'CONFIG_PACKAGE_luci-app-dockerman=y' \
-            'CONFIG_PACKAGE_apk-openssl=y' \
-            'CONFIG_PACKAGE_autocore=y' \
-            'CONFIG_PACKAGE_automount=y' \
-            'CONFIG_PACKAGE_base-files=y' \
-            'CONFIG_PACKAGE_block-mount=y' \
-            'CONFIG_PACKAGE_ca-bundle=y' \
-            'CONFIG_PACKAGE_coreutils-sort=y' \
-            'CONFIG_PACKAGE_default-settings-chn=y' \
-            'CONFIG_PACKAGE_dnsmasq-full=y' \
-            'CONFIG_PACKAGE_dropbear=y' \
-            'CONFIG_PACKAGE_f2fsck=y' \
-            'CONFIG_PACKAGE_firewall4=y' \
-            'CONFIG_PACKAGE_fitblk=y' \
-            'CONFIG_PACKAGE_fstools=y' \
-            'CONFIG_PACKAGE_gawk=y' \
-            'CONFIG_PACKAGE_grep=y' \
-            'CONFIG_PACKAGE_kmod-crypto-hw-safexcel=y' \
-            'CONFIG_PACKAGE_kmod-gpio-button-hotplug=y' \
-            'CONFIG_PACKAGE_kmod-leds-gpio=y' \
-            'CONFIG_PACKAGE_kmod-mt7915e=y' \
-            'CONFIG_PACKAGE_kmod-mt7981-firmware=y' \
-            'CONFIG_PACKAGE_kmod-nf-nathelper=y' \
-            'CONFIG_PACKAGE_kmod-nft-offload=y' \
-            'CONFIG_PACKAGE_kmod-usb3=y' \
-            'CONFIG_PACKAGE_kmod-zram=y' \
-            'CONFIG_PACKAGE_libc=y' \
-            'CONFIG_PACKAGE_libgcc=y' \
-            'CONFIG_PACKAGE_logd=y' \
-            'CONFIG_PACKAGE_luci-i18n-adguardhome-tk-zh-cn=y' \
-            'CONFIG_PACKAGE_luci-i18n-argon-config-zh-cn=y' \
-            'CONFIG_PACKAGE_luci-i18n-attendedsysupgrade-zh-cn=y' \
-            'CONFIG_PACKAGE_luci-i18n-autoreboot-zh-cn=y' \
-            'CONFIG_PACKAGE_luci-i18n-ddnsto-zh-cn=y' \
-            'CONFIG_PACKAGE_luci-i18n-diskman-zh-cn=y' \
-            'CONFIG_PACKAGE_luci-i18n-dockerman-zh-cn=y' \
-            'CONFIG_PACKAGE_luci-i18n-filemanager-zh-cn=y' \
-            'CONFIG_PACKAGE_luci-i18n-firewall-zh-cn=y' \
-            'CONFIG_PACKAGE_luci-i18n-homeproxy-zh-cn=y' \
-            'CONFIG_PACKAGE_luci-i18n-lucky-zh-cn=y' \
-            'CONFIG_PACKAGE_luci-i18n-package-manager-zh-cn=y' \
-            'CONFIG_PACKAGE_luci-i18n-ttyd-zh-cn=y' \
-            'CONFIG_PACKAGE_luci-i18n-upnp-zh-cn=y' \
-            'CONFIG_PACKAGE_mkf2fs=y' \
-            'CONFIG_PACKAGE_mt7981-wo-firmware=y' \
-            'CONFIG_PACKAGE_mtd=y' \
-            'CONFIG_PACKAGE_netifd=y' \
-            'CONFIG_PACKAGE_nftables=y' \
-            'CONFIG_PACKAGE_odhcp6c=y' \
-            'CONFIG_PACKAGE_odhcpd-ipv6only=y' \
-            'CONFIG_PACKAGE_ppp=y' \
-            'CONFIG_PACKAGE_ppp-mod-pppoe=y' \
-            'CONFIG_PACKAGE_procd-ujail=y' \
-            'CONFIG_PACKAGE_sed=y' \
-            'CONFIG_PACKAGE_uboot-envtools=y' \
-            'CONFIG_PACKAGE_uci=y' \
-            'CONFIG_PACKAGE_uclient-fetch=y' \
-            'CONFIG_PACKAGE_urandom-seed=y' \
-            'CONFIG_PACKAGE_urngd=y' \
-            'CONFIG_PACKAGE_wpad-openssl=y' \
-            'CONFIG_PACKAGE_zram-swap=y' \
-            'CONFIG_PACKAGE_luci-app-ddnsto=y' \
-            'CONFIG_PACKAGE_ddnsto=y' \
-            'CONFIG_PACKAGE_luci-app-lucky=y' \
-            'CONFIG_PACKAGE_lucky=y' \
-            'CONFIG_PACKAGE_luci-app-homeproxy=y' \
-            'CONFIG_PACKAGE_luci-app-ttyd=y' \
-            'CONFIG_PACKAGE_luci-app-upnp=y' \
-            'CONFIG_PACKAGE_luci-app-autoreboot=y' \
-            'CONFIG_PACKAGE_luci-app-argon-config=y' \
-            'CONFIG_PACKAGE_luci-app-diskman=y' \
-            'CONFIG_PACKAGE_luci-app-filemanager=y' \
-            'CONFIG_PACKAGE_luci-app-attendedsysupgrade=y' \
-            'CONFIG_PACKAGE_lua=y' \
-            'CONFIG_PACKAGE_libubus-lua=y' \
-            'CONFIG_PACKAGE_libuci-lua=y' \ \
-            > .config
+          printf '%s\n' 'CONFIG_TARGET_mediatek=y' 'CONFIG_TARGET_mediatek_filogic=y' 'CONFIG_TARGET_mediatek_filogic_DEVICE_cmcc_rax3000m=y' 'CONFIG_PACKAGE_libustream-openssl=y' 'CONFIG_PACKAGE_luci=y' 'CONFIG_PACKAGE_luci-app-adguardhome-tk=y' 'CONFIG_PACKAGE_luci-app-ddnsto=y' 'CONFIG_PACKAGE_luci-app-lucky=y' > .config
           make defconfig || true
-          ls -la package/luci-app-adguardhome-tk/Makefile
-          for p in apk-openssl autocore automount base-files block-mount ca-bundle coreutils-sort default-settings-chn dnsmasq-full docker dockerd dropbear f2fsck firewall4 fitblk fstools gawk grep kmod-crypto-hw-safexcel kmod-gpio-button-hotplug kmod-leds-gpio kmod-mt7915e kmod-mt7981-firmware kmod-nf-nathelper kmod-nft-offload kmod-usb3 kmod-zram libc libgcc libustream-openssl logd luci luci-app-adguardhome-tk luci-app-dockerman luci-i18n-adguardhome-tk-zh-cn luci-i18n-argon-config-zh-cn luci-i18n-attendedsysupgrade-zh-cn luci-i18n-autoreboot-zh-cn luci-i18n-ddnsto-zh-cn luci-i18n-diskman-zh-cn luci-i18n-dockerman-zh-cn luci-i18n-filemanager-zh-cn luci-i18n-firewall-zh-cn luci-i18n-homeproxy-zh-cn luci-i18n-lucky-zh-cn luci-i18n-package-manager-zh-cn luci-i18n-ttyd-zh-cn luci-i18n-upnp-zh-cn mkf2fs mt7981-wo-firmware mtd netifd nftables odhcp6c odhcpd-ipv6only ppp ppp-mod-pppoe procd-ujail sed uboot-envtools uci uclient-fetch urandom-seed urngd wpad-openssl zram-swap luci-app-ddnsto ddnsto luci-app-lucky lucky luci-app-homeproxy luci-app-ttyd luci-app-upnp luci-app-autoreboot luci-app-argon-config luci-app-diskman luci-app-filemanager luci-app-attendedsysupgrade lua libubus-lua libuci-lua luci-app-adguardhome-tk luci-app-dockerman docker dockerd libustream-openssl; do
-            if grep -q "^CONFIG_PACKAGE_$p=y" .config; then
-              echo "[DIAG] $p: ENABLED"
-            else
-              echo "[DIAG] $p: DROPPED"
-              awk -v target="config PACKAGE_$p" '$0==target{f=1;print "  KCFG: "$0;next} f&&/^	/{print "  KCFG: "$0;next} f{exit}' tmp/.config-package.in
-              grep -l "Package: $p\$" /dev/null 2>/dev/null || true
-              awk -v RS="" -v p="Package: $p\n" 'index($0,p)>0{print "  PKGINFO: "substr($0,1,700); exit}' tmp/.packageinfo
-            fi
-          done
+          echo "=== RESULT CONFIG ==="
+          grep -E 'CONFIG_PACKAGE_(luci-app-adguardhome-tk|luci-i18n-adguardhome-tk|luci-app-ddnsto|luci-app-lucky|luci-i18n-ddnsto|luci-i18n-lucky|tar|flock)=' .config || true
+          echo "=== KCONFIG AGH ==="
+          grep -n -B2 -A25 'PACKAGE_luci-app-adguardhome-tk' tmp/.config-package.in | head -n 80 || true
+          echo "=== KCONFIG TAR FLOCK ==="
+          grep -n -A12 '^config PACKAGE_tar$\|^config PACKAGE_flock$' tmp/.config-package.in || true
+          echo "=== PACKAGEINFO FILES FOR AGH ==="
+          grep -n 'luci-app-adguardhome-tk' tmp/.packageinfo | head -n 20 || true

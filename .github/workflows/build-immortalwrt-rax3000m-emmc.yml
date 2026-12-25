@@ -38,7 +38,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 360
 
     env:
@@ -84,7 +84,7 @@ jobs:
           ./scripts/feeds install -a
 
       - name: Cache toolchain (staging_dir)
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: openwrt/staging_dir
           key: toolchain-${{ runner.os }}-${{ inputs.branch || 'openwrt-25.12' }}-v1
@@ -99,7 +99,7 @@ jobs:
           fi
 
       - name: Cache ccache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: openwrt/.ccache
           key: ccache-${{ runner.os }}-${{ inputs.branch || 'openwrt-25.12' }}-${{ github.sha }}
@@ -149,7 +149,6 @@ jobs:
             'CONFIG_PACKAGE_automount=y' \
             'CONFIG_PACKAGE_base-files=y' \
             'CONFIG_PACKAGE_block-mount=y' \
-            'CONFIG_PACKAGE_bridger=y' \
             'CONFIG_PACKAGE_ca-bundle=y' \
             'CONFIG_PACKAGE_coreutils-sort=y' \
             'CONFIG_PACKAGE_default-settings-chn=y' \
@@ -222,7 +221,7 @@ jobs:
       - name: Download packages
         run: |
           cd openwrt
-          make -j$(nproc) download
+          make -j8 download
           find dl -size -1024c -exec ls -l {} \;
           find dl -size -1024c -exec rm -f {} \;
 

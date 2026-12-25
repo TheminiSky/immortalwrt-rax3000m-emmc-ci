@@ -25,6 +25,21 @@ for line in $EXTRA_FEEDS; do
   echo "==> 添加第三方源：$name ($url;$branch)"
   echo "src-git ${name} ${url};${branch}" >> feeds.conf.default
   ./scripts/feeds update "$name" || { echo "!! 第三方源 $name 更新失败，跳过"; continue; }
+
+  # ===== 修复 small 源里已失效的 boost-system 依赖 =====
+  # ImmortalWrt 25.12 的 boost 1.90.0 中 Boost.System 已是 header-only，
+  # 上游不再提供 boost-system 包；kenzok8/small 的 trojan / trojan-plus 仍写 +boost-system，
+  # 会在依赖扫描时报 "has a dependency on 'boost-system', which does not exist"，
+  # 且日后在软件包页面安装这两个包时无法解析依赖。Boost 头文件由 +boost 提供，直接删掉即可。
+  if [ "$name" = "small" ]; then
+    for mf in $(grep -rl 'boost-system' feeds/small --include=Makefile 2>/dev/null); do
+      sed -i 's/[[:space:]]*+boost-system//g' "$mf"
+      echo "==> 已移除 $mf 中不存在的 boost-system 依赖"
+    done
+    # 只重建索引（-i），不从远端重新拉取覆盖刚修改的 Makefile
+    ./scripts/feeds update -i "$name" || echo "!! small 源索引重建失败"
+  fi
+
   ./scripts/feeds install -a -p "$name" || { echo "!! 第三方源 $name 安装失败，跳过"; continue; }
 done
 

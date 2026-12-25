@@ -4,10 +4,10 @@
 #   2. 仓库 → Actions → "Build ImmortalWrt CMCC RAX3000M eMMC" → Run workflow
 #   3. 编译完成后在本次运行的 Artifacts 中下载 immortalwrt-rax3000m-emmc 压缩包
 #
-# 默认输出干净的官方固件（rootfs 10GB，适配 64G eMMC，方便安装 Docker/直播源等软件）。
-# 如需内置组件，在 extra_packages 里填空格分隔的包名，例如：
+# 默认基于 ImmortalWrt 25.12，rootfs 10GB（适配 64G eMMC），预装 luci-app-ddnsto、luci-app-lucky。
+# 如需额外内置组件，在 extra_packages 里填空格分隔的包名，例如：
 #   dockerd docker docker-compose luci-app-dockerman luci-i18n-dockerman-zh-cn
-# 第三方软件源（如 Node 22）在 scripts/diy.sh 的 EXTRA_FEEDS 中配置。
+# 第三方软件源在 scripts/diy.sh 的 EXTRA_FEEDS 中配置。
 
 name: Build ImmortalWrt CMCC RAX3000M eMMC
 
@@ -17,11 +17,11 @@ on:
       branch:
         description: 'ImmortalWrt 源码分支'
         required: true
-        default: 'openwrt-24.10'
+        default: 'openwrt-25.12'
         type: choice
         options:
-          - openwrt-24.10
           - openwrt-25.12
+          - openwrt-24.10
           - openwrt-23.05
       rootfs_size:
         description: 'rootfs 分区大小（MB，64G eMMC 默认 10240 = 10GB）'
@@ -40,7 +40,7 @@ jobs:
     timeout-minutes: 360
 
     env:
-      BRANCH: ${{ inputs.branch || 'openwrt-24.10' }}
+      BRANCH: ${{ inputs.branch || 'openwrt-25.12' }}
       ROOTFS_SIZE: ${{ inputs.rootfs_size || '10240' }}
       EXTRA_PACKAGES: ${{ inputs.extra_packages || '' }}
 
@@ -77,6 +77,8 @@ jobs:
             'CONFIG_TARGET_mediatek_filogic=y' \
             'CONFIG_TARGET_mediatek_filogic_DEVICE_cmcc_rax3000m=y' \
             "CONFIG_TARGET_ROOTFS_PARTSIZE=${ROOTFS_SIZE}" \
+            'CONFIG_PACKAGE_luci-app-ddnsto=y' \
+            'CONFIG_PACKAGE_luci-app-lucky=y' \
             > .config
           for p in ${EXTRA_PACKAGES}; do
             echo "CONFIG_PACKAGE_${p}=y" >> .config

@@ -2,7 +2,7 @@
 # 使用方法：
 #   1. 本仓库已含工作流与 scripts/diy.sh（第三方软件源配置）
 #   2. 仓库 → Actions → "Build ImmortalWrt CMCC RAX3000M eMMC (无 Docker)" → Run workflow
-#   3. 编译完成后在本次运行的 Artifacts 中下载 immortalwrt-rax3000m-emmc 压缩包
+#   3. 编译完成后自动发布到 Releases，同时保留 Artifacts 下载 immortalwrt-rax3000m-emmc 压缩包
 #
 # 默认基于 ImmortalWrt 25.12，rootfs 10GB（适配 64G eMMC），预装指定基础包与中文语言包（DDNSTO/Lucky 由语言包依赖自动安装）。
 # 如需额外内置组件，在 extra_packages 里填空格分隔的包名，例如：
@@ -35,6 +35,9 @@ on:
         required: false
         default: ''
         type: string
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -259,3 +262,14 @@ jobs:
           path: artifacts/*
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish to Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="rax3000m-emmc-lite-$(date +'%Y%m%d-%H%M')"
+          TITLE="无 Docker 精简版 · $BRANCH · $(date +'%Y-%m-%d %H:%M')"
+          NOTES="源码分支：$BRANCH / rootfs：${ROOTFS_SIZE}MB / 类型：无 Docker 精简版。产物含 sysupgrade.itb、eMMC 首次刷机文件与 SHA256SUMS.txt。"
+          echo "==> 发布 Release：$TAG"
+          gh release create "$TAG" artifacts/* --title "$TITLE" --notes "$NOTES" --target "$GITHUB_SHA"
+          gh release view "$TAG" --json tagName,assets

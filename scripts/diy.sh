@@ -11,6 +11,7 @@ EXTRA_FEEDS="
 adguardhome|https://github.com/w9315273/luci-app-adguardhome.git|main
 ddnsto|https://github.com/linkease/ddnsto-openwrt-package.git|main
 lucky|https://github.com/gdy666/luci-app-lucky.git|main
+kenzo|https://github.com/kenzok8/openwrt-packages.git|master
 "
 
 for line in $EXTRA_FEEDS; do

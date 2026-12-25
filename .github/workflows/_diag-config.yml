@@ -1,0 +1,219 @@
+name: Diag package config
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        run: git clone --depth=1 https://github.com/TheminiSky/immortalwrt-rax3000m-emmc-ci.git .
+      - name: Clone ImmortalWrt source
+        run: |
+          git clone --depth=1 -b openwrt-25.12 https://github.com/immortalwrt/immortalwrt.git openwrt
+          cd openwrt
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+      - name: Run diy.sh
+        working-directory: openwrt
+        run: |
+          chmod +x "$GITHUB_WORKSPACE/scripts/diy.sh"
+          bash "$GITHUB_WORKSPACE/scripts/diy.sh"
+      - name: Generate config and inspect dropped symbols
+        working-directory: openwrt
+        run: |
+          cat > /tmp/cands.txt <<'EOF'
+apk-openssl
+autocore
+automount
+base-files
+block-mount
+ca-bundle
+coreutils-sort
+default-settings-chn
+dnsmasq-full
+docker
+dockerd
+dropbear
+f2fsck
+firewall4
+fitblk
+fstools
+gawk
+grep
+kmod-crypto-hw-safexcel
+kmod-gpio-button-hotplug
+kmod-leds-gpio
+kmod-mt7915e
+kmod-mt7981-firmware
+kmod-nf-nathelper
+kmod-nft-offload
+kmod-usb3
+kmod-zram
+libc
+libgcc
+libustream-openssl
+logd
+luci
+luci-app-adguardhome-tk
+luci-app-dockerman
+luci-i18n-adguardhome-tk-zh-cn
+luci-i18n-argon-config-zh-cn
+luci-i18n-attendedsysupgrade-zh-cn
+luci-i18n-autoreboot-zh-cn
+luci-i18n-ddnsto-zh-cn
+luci-i18n-diskman-zh-cn
+luci-i18n-dockerman-zh-cn
+luci-i18n-filemanager-zh-cn
+luci-i18n-firewall-zh-cn
+luci-i18n-homeproxy-zh-cn
+luci-i18n-lucky-zh-cn
+luci-i18n-package-manager-zh-cn
+luci-i18n-ttyd-zh-cn
+luci-i18n-upnp-zh-cn
+mkf2fs
+mt7981-wo-firmware
+mtd
+netifd
+nftables
+odhcp6c
+odhcpd-ipv6only
+ppp
+ppp-mod-pppoe
+procd-ujail
+sed
+uboot-envtools
+uci
+uclient-fetch
+urandom-seed
+urngd
+wpad-openssl
+zram-swap
+luci-app-ddnsto
+ddnsto
+luci-app-lucky
+lucky
+luci-app-homeproxy
+luci-app-ttyd
+luci-app-upnp
+luci-app-autoreboot
+luci-app-argon-config
+luci-app-diskman
+luci-app-filemanager
+luci-app-attendedsysupgrade
+lua
+libubus-lua
+libuci-lua
+EOF
+          printf '%s\n' \
+            'CONFIG_TARGET_mediatek=y' \
+            'CONFIG_TARGET_mediatek_filogic=y' \
+            'CONFIG_TARGET_mediatek_filogic_DEVICE_cmcc_rax3000m=y' \
+            'CONFIG_PACKAGE_libustream-openssl=y' \
+            'CONFIG_PACKAGE_docker=y' \
+            'CONFIG_PACKAGE_dockerd=y' \
+            'CONFIG_PACKAGE_luci=y' \
+            'CONFIG_PACKAGE_luci-app-adguardhome-tk=y' \
+            'CONFIG_PACKAGE_luci-app-dockerman=y' \
+            'CONFIG_PACKAGE_apk-openssl=y' \
+            'CONFIG_PACKAGE_autocore=y' \
+            'CONFIG_PACKAGE_automount=y' \
+            'CONFIG_PACKAGE_base-files=y' \
+            'CONFIG_PACKAGE_block-mount=y' \
+            'CONFIG_PACKAGE_ca-bundle=y' \
+            'CONFIG_PACKAGE_coreutils-sort=y' \
+            'CONFIG_PACKAGE_default-settings-chn=y' \
+            'CONFIG_PACKAGE_dnsmasq-full=y' \
+            'CONFIG_PACKAGE_dropbear=y' \
+            'CONFIG_PACKAGE_f2fsck=y' \
+            'CONFIG_PACKAGE_firewall4=y' \
+            'CONFIG_PACKAGE_fitblk=y' \
+            'CONFIG_PACKAGE_fstools=y' \
+            'CONFIG_PACKAGE_gawk=y' \
+            'CONFIG_PACKAGE_grep=y' \
+            'CONFIG_PACKAGE_kmod-crypto-hw-safexcel=y' \
+            'CONFIG_PACKAGE_kmod-gpio-button-hotplug=y' \
+            'CONFIG_PACKAGE_kmod-leds-gpio=y' \
+            'CONFIG_PACKAGE_kmod-mt7915e=y' \
+            'CONFIG_PACKAGE_kmod-mt7981-firmware=y' \
+            'CONFIG_PACKAGE_kmod-nf-nathelper=y' \
+            'CONFIG_PACKAGE_kmod-nft-offload=y' \
+            'CONFIG_PACKAGE_kmod-usb3=y' \
+            'CONFIG_PACKAGE_kmod-zram=y' \
+            'CONFIG_PACKAGE_libc=y' \
+            'CONFIG_PACKAGE_libgcc=y' \
+            'CONFIG_PACKAGE_logd=y' \
+            'CONFIG_PACKAGE_luci-i18n-adguardhome-tk-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-argon-config-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-attendedsysupgrade-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-autoreboot-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-ddnsto-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-diskman-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-dockerman-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-filemanager-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-firewall-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-homeproxy-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-lucky-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-package-manager-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-ttyd-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-upnp-zh-cn=y' \
+            'CONFIG_PACKAGE_mkf2fs=y' \
+            'CONFIG_PACKAGE_mt7981-wo-firmware=y' \
+            'CONFIG_PACKAGE_mtd=y' \
+            'CONFIG_PACKAGE_netifd=y' \
+            'CONFIG_PACKAGE_nftables=y' \
+            'CONFIG_PACKAGE_odhcp6c=y' \
+            'CONFIG_PACKAGE_odhcpd-ipv6only=y' \
+            'CONFIG_PACKAGE_ppp=y' \
+            'CONFIG_PACKAGE_ppp-mod-pppoe=y' \
+            'CONFIG_PACKAGE_procd-ujail=y' \
+            'CONFIG_PACKAGE_sed=y' \
+            'CONFIG_PACKAGE_uboot-envtools=y' \
+            'CONFIG_PACKAGE_uci=y' \
+            'CONFIG_PACKAGE_uclient-fetch=y' \
+            'CONFIG_PACKAGE_urandom-seed=y' \
+            'CONFIG_PACKAGE_urngd=y' \
+            'CONFIG_PACKAGE_wpad-openssl=y' \
+            'CONFIG_PACKAGE_zram-swap=y' \
+            'CONFIG_PACKAGE_luci-app-ddnsto=y' \
+            'CONFIG_PACKAGE_ddnsto=y' \
+            'CONFIG_PACKAGE_luci-app-lucky=y' \
+            'CONFIG_PACKAGE_lucky=y' \
+            'CONFIG_PACKAGE_luci-app-homeproxy=y' \
+            'CONFIG_PACKAGE_luci-app-ttyd=y' \
+            'CONFIG_PACKAGE_luci-app-upnp=y' \
+            'CONFIG_PACKAGE_luci-app-autoreboot=y' \
+            'CONFIG_PACKAGE_luci-app-argon-config=y' \
+            'CONFIG_PACKAGE_luci-app-diskman=y' \
+            'CONFIG_PACKAGE_luci-app-filemanager=y' \
+            'CONFIG_PACKAGE_luci-app-attendedsysupgrade=y' \
+            'CONFIG_PACKAGE_lua=y' \
+            'CONFIG_PACKAGE_libubus-lua=y' \
+            'CONFIG_PACKAGE_libuci-lua=y' \ \
+            > .config
+          make defconfig || true
+          echo "===== DIAG RESULTS ====="
+          ls -la package/luci-app-adguardhome-tk/Makefile
+          python3 - <<'PYEOF'
+import os,re
+cfg=open(".config").read()
+cands=[l.strip() for l in open("/tmp/cands.txt").read().splitlines() if l.strip()]
+for extra in ['luci-app-adguardhome-tk','luci-app-dockerman','docker','dockerd','libustream-openssl']:
+    if extra not in cands: cands.append(extra)
+txt=open("tmp/.config-package.in").read() if os.path.exists("tmp/.config-package.in") else ""
+for p in cands:
+    enabled=("CONFIG_PACKAGE_"+p+"=y") in cfg
+    m=re.search(r"^config PACKAGE_"+re.escape(p)+r"\n(?:\t.*\n)*",txt,re.M)
+    status="ENABLED" if enabled else "DROPPED"
+    print("[DIAG] "+p+": "+status)
+    if not enabled:
+        if m:
+            print("  KCONFIG: "+" | ".join(x.strip() for x in m.group(0).splitlines()[:14]))
+        else:
+            print("  NOT FOUND in tmp/.config-package.in")
+            pi=open("tmp/.packageinfo").read() if os.path.exists("tmp/.packageinfo") else ""
+            blocks=[b for b in pi.split("\n\n") if ("Package: "+p) in b]
+            if blocks: print("  PKGINFO: "+" | ".join(blocks[0].splitlines()[:14]))
+PYEOF

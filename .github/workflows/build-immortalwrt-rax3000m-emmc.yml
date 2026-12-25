@@ -151,6 +151,7 @@ jobs:
             'CONFIG_PACKAGE_luci-i18n-upnp-zh-cn=y' \
             'CONFIG_PACKAGE_luci-i18n-package-manager-zh-cn=y' \
             'CONFIG_PACKAGE_luci-i18n-attendedsysupgrade-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-homeproxy-zh-cn=y' \
             >> .config
           for p in ${EXTRA_PACKAGES}; do
             echo "CONFIG_PACKAGE_${p}=y" >> .config

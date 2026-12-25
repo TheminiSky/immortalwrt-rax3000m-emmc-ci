@@ -12,6 +12,7 @@ adguardhome|https://github.com/w9315273/luci-app-adguardhome.git|main
 ddnsto|https://github.com/linkease/ddnsto-openwrt-package.git|main
 lucky|https://github.com/gdy666/luci-app-lucky.git|main
 kenzo|https://github.com/kenzok8/openwrt-packages.git|master
+small|https://github.com/kenzok8/small.git|master
 "
 
 for line in $EXTRA_FEEDS; do
@@ -27,6 +28,14 @@ for line in $EXTRA_FEEDS; do
   ./scripts/feeds update "$name" || { echo "!! 第三方源 $name 更新失败，跳过"; continue; }
   ./scripts/feeds install -a -p "$name" || { echo "!! 第三方源 $name 安装失败，跳过"; continue; }
 done
+
+# ===== 替换官方 golang 为 kenzok8 的 1.27 分支（kenzo / small 中 Go 类插件需要）=====
+if [ -d feeds/packages/lang/golang ]; then
+  echo "==> 替换 golang：官方 → kenzok8 1.27"
+  rm -rf feeds/packages/lang/golang
+  git clone --depth=1 -b 1.27 https://github.com/kenzok8/golang.git feeds/packages/lang/golang || \
+    echo "!! golang 1.27 替换失败，沿用官方 golang"
+fi
 
 # ===== 预置 AdGuardHome 核心二进制（ARM64，免首次联网下载）=====
 # 放到 luci-app-adguardhome-tk 的默认 binpath：/usr/bin/AdGuardHome/AdGuardHome

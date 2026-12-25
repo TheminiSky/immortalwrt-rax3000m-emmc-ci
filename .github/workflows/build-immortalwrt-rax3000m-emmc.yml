@@ -8,7 +8,8 @@
 # 如需额外内置组件，在 extra_packages 里填空格分隔的包名，例如：
 #   dockerd docker docker-compose luci-app-dockerman luci-i18n-dockerman-zh-cn
 # 第三方软件源在 scripts/diy.sh 的 EXTRA_FEEDS 中配置；
-# 首次启动自定义脚本（uci-defaults）在 files/etc/uci-defaults/99-custom 中配置。
+# 首次启动自定义脚本（uci-defaults）在 files/etc/uci-defaults/99-custom 中配置；
+# Wi-Fi / 管理密码 / PPPoE 等敏感项建议在仓库 Secrets 中设置，避免明文入仓。
 
 name: Build ImmortalWrt CMCC RAX3000M eMMC
 
@@ -44,6 +45,12 @@ jobs:
       BRANCH: ${{ inputs.branch || 'openwrt-25.12' }}
       ROOTFS_SIZE: ${{ inputs.rootfs_size || '10240' }}
       EXTRA_PACKAGES: ${{ inputs.extra_packages || '' }}
+      # 首次启动自定义配置（在仓库 Settings → Secrets 中设置，未设置则跳过）
+      WIFI_SSID: ${{ secrets.WIFI_SSID }}
+      WIFI_PASSWD: ${{ secrets.WIFI_PASSWD }}
+      ROOT_PASSWD: ${{ secrets.ROOT_PASSWD }}
+      PPPOE_USER: ${{ secrets.PPPOE_USER }}
+      PPPOE_PASSWD: ${{ secrets.PPPOE_PASSWD }}
 
     steps:
       - name: Checkout
@@ -78,6 +85,7 @@ jobs:
             echo "==> 已导入自定义文件："
             find openwrt/files -type f
           fi
+          python3 -c 'import os,shlex; ks=["WIFI_SSID","WIFI_PASSWD","ROOT_PASSWD","PPPOE_USER","PPPOE_PASSWD"]; ls=[k+"="+shlex.quote(os.environ.get(k,"")) for k in ks if os.environ.get(k)]; os.makedirs("openwrt/files/etc",exist_ok=True); p="openwrt/files/etc/custom.conf"; (open(p,"w").write("\n".join(ls)+"\n"), os.chmod(p,0o600)) if ls else None; print("==> 已生成 /etc/custom.conf（来自 Secrets）" if ls else "==> 未设置 Secrets，跳过 /etc/custom.conf")'
 
       - name: Generate .config for CMCC RAX3000M
         run: |

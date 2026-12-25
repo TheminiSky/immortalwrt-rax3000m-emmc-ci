@@ -1,32 +1,85 @@
 #!/bin/sh
 # 首次启动自定义脚本（等价于 firmware-selector 的 "First boot script" / uci-defaults）
 # 固件首次启动时由系统自动执行一次，执行完成后该文件会被自动删除。
-# 需要自定义功能时，取消下面对应示例的注释或追加 uci 命令即可；务必保留末尾 exit 0。
+# 务必保留末尾 exit 0。
+#
+# 安全提醒：本仓库是公开仓库，请勿把真实密码明文写进此文件并提交！
+# 推荐在 GitHub 仓库 Settings → Secrets and variables → Actions 中配置以下 Secret，
+# 编译时会自动写入固件内的 /etc/custom.conf（权限 600），本脚本读取后应用：
+#   WIFI_SSID      2.4G Wi-Fi 名称（5G 自动加 _5G 后缀）
+#   WIFI_PASSWD    Wi-Fi 密码（WPA2-PSK）
+#   ROOT_PASSWD    后台管理 / SSH 的 root 密码
+#   PPPOE_USER     宽带 PPPoE 账号
+#   PPPOE_PASSWD   宽带 PPPoE 密码
+# 未设置的项会自动跳过，不会写入占位符。
 
-# 示例 1：设置时区与中国大陆 NTP（默认已由 default-settings-chn 处理）
+# ===== 方式一：从构建时注入的 /etc/custom.conf 自动应用（推荐）=====
+if [ -f /etc/custom.conf ]; then
+  . /etc/custom.conf
+
+  # Wi-Fi 名称与密码（2.4G / 5G）
+  if [ -n "$WIFI_SSID" ] && [ -n "$WIFI_PASSWD" ]; then
+    uci set wireless.default_radio0.ssid="$WIFI_SSID"
+    uci set wireless.default_radio0.encryption='psk2'
+    uci set wireless.default_radio0.key="$WIFI_PASSWD"
+    uci set wireless.default_radio0.disabled='0'
+    uci set wireless.default_radio1.ssid="${WIFI_SSID}_5G"
+    uci set wireless.default_radio1.encryption='psk2'
+    uci set wireless.default_radio1.key="$WIFI_PASSWD"
+    uci set wireless.default_radio1.disabled='0'
+    uci set wireless.radio0.country='CN'
+    uci set wireless.radio1.country='CN'
+    uci commit wireless
+  fi
+
+  # 后台管理 / SSH 密码
+  if [ -n "$ROOT_PASSWD" ]; then
+    printf 'root:%s\n' "$ROOT_PASSWD" | chpasswd
+  fi
+
+  # PPPoE 宽带账号与密码
+  if [ -n "$PPPOE_USER" ] && [ -n "$PPPOE_PASSWD" ]; then
+    uci set network.wan.proto='pppoe'
+    uci set network.wan.username="$PPPOE_USER"
+    uci set network.wan.password="$PPPOE_PASSWD"
+    uci commit network
+  fi
+fi
+
+# ===== 方式二：直接在此填写（取消注释并填自己的值，切勿提交真实密码）=====
+# uci set wireless.default_radio0.ssid='你的WiFi名称'
+# uci set wireless.default_radio0.encryption='psk2'
+# uci set wireless.default_radio0.key='你的WiFi密码'
+# uci set wireless.default_radio0.disabled='0'
+# uci set wireless.default_radio1.ssid='你的WiFi名称_5G'
+# uci set wireless.default_radio1.encryption='psk2'
+# uci set wireless.default_radio1.key='你的WiFi密码'
+# uci set wireless.default_radio1.disabled='0'
+# uci commit wireless
+# printf 'root:%s\n' '你的后台管理密码' | chpasswd
+# uci set network.wan.proto='pppoe'
+# uci set network.wan.username='你的宽带账号'
+# uci set network.wan.password='你的宽带密码'
+# uci commit network
+
+# ===== 其他常用自定义示例 =====
+# 时区与中国大陆 NTP（默认已由 default-settings-chn 处理）
 # uci set system.@system[0].zonename='Asia/Shanghai'
 # uci set system.@system[0].timezone='CST-8'
 # uci commit system
 
-# 示例 2：设置 LAN 地址（默认已由 scripts/diy.sh 设为 192.168.0.1）
+# LAN 地址（默认已由 scripts/diy.sh 设为 192.168.0.1）
 # uci set network.lan.ipaddr='192.168.0.1'
 # uci commit network
 
-# 示例 3：开启 2.4G / 5G Wi-Fi 并设置国家码 CN
-# uci set wireless.default_radio0.disabled='0'
-# uci set wireless.default_radio1.disabled='0'
-# uci set wireless.radio0.country='CN'
-# uci set wireless.radio1.country='CN'
-# uci commit wireless
-
-# 示例 4：自定义 WAN DNS
+# 自定义 WAN DNS
 # uci set network.wan.peerdns='0'
 # uci -q delete network.wan.dns
 # uci add_list network.wan.dns='223.5.5.5'
 # uci add_list network.wan.dns='119.29.29.29'
 # uci commit network
 
-# 示例 5：自定义主题
+# 自定义主题
 # uci set luci.main.mediaurlbase='/luci-static/argon'
 # uci commit luci
 

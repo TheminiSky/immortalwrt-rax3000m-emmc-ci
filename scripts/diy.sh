@@ -43,6 +43,16 @@ for line in $EXTRA_FEEDS; do
   ./scripts/feeds install -a -p "$name" || { echo "!! 第三方源 $name 安装失败，跳过"; continue; }
 done
 
+# 清理第三方综合源与 ddnsto/lucky 官方专用源之间的重复包链接，
+# 避免 OpenWrt 扫描到同名 Makefile 时采用 kenzok8 源里的旧版插件而非官方源版本。
+for dup in ddnsto luci-app-ddnsto lucky luci-app-lucky; do
+  for feed in kenzo small; do
+    if [ -e "package/feeds/$feed/$dup" ] || [ -L "package/feeds/$feed/$dup" ]; then
+      rm -f "package/feeds/$feed/$dup" && echo "==> 已移除重复包链接 package/feeds/$feed/$dup（保留官方专用源版本）"
+    fi
+  done
+done
+
 # ===== 非官方 AdGuardHome LuCI 插件（单包扁平仓库，不能作为 src-git feed）=====
 # w9315273/luci-app-adguardhome 根目录直接就是 Makefile（无子目录包结构），
 # 当作 feed 会导致 feeds update 生成空索引、index missing、插件无法被识别。
@@ -65,24 +75,22 @@ sed -i 's/20) \* 1000/60) \* 1000/g' feeds/luci/modules/luci-base/htdocs/luci-st
 # ===== 预置 AdGuardHome 核心二进制（ARM64，免首次联网下载）=====
 # 放到 luci-app-adguardhome-tk 的默认 binpath：/usr/bin/AdGuardHome/AdGuardHome
 # 版本可通过 AGH_VERSION 覆盖；下载或校验失败不阻断编译，插件仍可在线更新核心。
-# 注意：已在固件内置核心，编译时不要再在 extra_packages 里添加 adguardhome 核心包（路径会冲突）。
+# 注意：直接下载 GitHub 公开 Release 文件（不走 api.github.com，避免 Actions 共享 IP 匿名 API 403 限流）。
+# 已在固件内置核心，编译时不要再在 extra_packages 里添加 adguardhome 核心包（路径会冲突）。
 AGH_VERSION="${AGH_VERSION:-v1.0.3}"
 AGH_ARCH="${AGH_ARCH:-arm64}"
 AGH_ASSET="AdGuardHome_linux_${AGH_ARCH}.tar.gz"
 AGH_BIN="files/usr/bin/AdGuardHome/AdGuardHome"
+AGH_DL="https://github.com/AdguardTeam/AdGuardHome/releases/download/${AGH_VERSION}"
 echo "==> 预置 AdGuardHome 核心：$AGH_VERSION ($AGH_ARCH)"
 (
   set -e
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
-  rel="$(curl -fsSL --max-time 30 --retry 2 "https://api.github.com/repos/AdguardTeam/AdGuardHome/releases/tags/${AGH_VERSION}")"
-  asset_id="$(printf '%s' "$rel" | python3 -c "import sys,json;d=json.load(sys.stdin);print(next(a['id'] for a in d['assets'] if a['name']=='$AGH_ASSET'))")"
-  sum_id="$(printf '%s' "$rel" | python3 -c "import sys,json;d=json.load(sys.stdin);print(next(a['id'] for a in d['assets'] if a['name']=='checksums.txt'))")"
-  curl -fsSL --max-time 300 --retry 3 --retry-all-errors -H "Accept: application/octet-stream" \
-    "https://api.github.com/repos/AdguardTeam/AdGuardHome/releases/assets/${asset_id}" -o "$tmp/${AGH_ASSET}"
-  curl -fsSL --max-time 30 -H "Accept: application/octet-stream" \
-    "https://api.github.com/repos/AdguardTeam/AdGuardHome/releases/assets/${sum_id}" -o "$tmp/checksums.txt"
+  curl -fL --max-time 300 --retry 4 --retry-all-errors "$AGH_DL/${AGH_ASSET}" -o "$tmp/${AGH_ASSET}"
+  curl -fL --max-time 60 --retry 4 --retry-all-errors "$AGH_DL/checksums.txt" -o "$tmp/checksums.txt"
   grep "  \./${AGH_ASSET}\$" "$tmp/checksums.txt" | sed 's|\./||' > "$tmp/expect.sha256"
+  [ -s "$tmp/expect.sha256" ] || { echo "!! checksums.txt 中未找到 $AGH_ASSET 条目"; exit 1; }
   (cd "$tmp" && sha256sum -c expect.sha256) || { echo "!! AdGuardHome 核心 SHA256 校验失败"; exit 1; }
   mkdir -p "$(dirname "$AGH_BIN")"
   tar -xzOf "$tmp/${AGH_ASSET}" "./AdGuardHome/AdGuardHome" > "$tmp/AdGuardHome" 2>/dev/null || \

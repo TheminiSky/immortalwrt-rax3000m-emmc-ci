@@ -124,6 +124,8 @@ jobs:
             'CONFIG_PACKAGE_libustream-openssl=y' \
             'CONFIG_PACKAGE_logd=y' \
             'CONFIG_PACKAGE_luci=y' \
+            'CONFIG_PACKAGE_luci-app-adguardhome-tk=y' \
+            'CONFIG_PACKAGE_luci-i18n-adguardhome-tk-zh-cn=y' \
             'CONFIG_PACKAGE_luci-i18n-argon-config-zh-cn=y' \
             'CONFIG_PACKAGE_luci-i18n-attendedsysupgrade-zh-cn=y' \
             'CONFIG_PACKAGE_luci-i18n-autoreboot-zh-cn=y' \

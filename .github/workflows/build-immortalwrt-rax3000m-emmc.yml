@@ -4,10 +4,10 @@
 #   2. 仓库 → Actions → "Build ImmortalWrt CMCC RAX3000M eMMC (双版本)" → Run workflow
 #   3. 一次编译同时产出「无 Docker 精简版」与「含 Docker 版」，分别上传 Artifacts 并发布到 Releases
 #
-# 默认基于 ImmortalWrt 25.12，rootfs 10GB（适配 64G eMMC），预装指定基础包与中文语言包（DDNSTO/Lucky 由语言包依赖自动安装）。
+# 默认基于 ImmortalWrt 25.12，rootfs 10GB（适配 64G eMMC），预装指定基础包、AdGuardHome 插件（-tk，含预置核心）、DDNSTO、Lucky 及其中文包。
 # 如需额外内置组件，在 extra_packages 里填空格分隔的包名，例如：
 #   docker-compose luci-i18n-dockerman-zh-cn
-# 一次完整编译生成全部 ipk + ImageBuilder，两次 make image 组装出两版固件（仅差 docker/dockerd/luci-app-dockerman/luci-i18n-dockerman-zh-cn）。
+# 一次全量编译含 Docker 版并生成 ImageBuilder，再用 ImageBuilder 组装无 Docker 精简版（剔除 docker/dockerd/docker-compose/containerd/runc/dockerman）。
 # 第三方软件源在 scripts/diy.sh 的 EXTRA_FEEDS 中配置；
 # 首次启动自定义脚本（uci-defaults）在 files/etc/uci-defaults/99-custom 中配置；
 # Wi-Fi / 管理密码 / PPPoE 等敏感项建议在仓库 Secrets 中设置，避免明文入仓。
@@ -159,6 +159,7 @@ jobs:
             'CONFIG_PACKAGE_block-mount=y' \
             'CONFIG_PACKAGE_ca-bundle=y' \
             'CONFIG_PACKAGE_coreutils-sort=y' \
+            'CONFIG_PACKAGE_ddnsto=y' \
             'CONFIG_PACKAGE_default-settings-chn=y' \
             'CONFIG_PACKAGE_dnsmasq-full=y' \
             'CONFIG_PACKAGE_docker=y' \
@@ -185,55 +186,64 @@ jobs:
             'CONFIG_PACKAGE_logd=y' \
             'CONFIG_PACKAGE_luci=y' \
             'CONFIG_PACKAGE_luci-app-adguardhome-tk=y' \
+            'CONFIG_PACKAGE_luci-app-ddnsto=y' \
             'CONFIG_PACKAGE_luci-app-dockerman=y' \
+            'CONFIG_PACKAGE_luci-app-lucky=y' \
             'CONFIG_PACKAGE_luci-i18n-adguardhome-tk-zh-cn=y' \
-            'CONFIG_PACKAGE_luci-i18n-argon-config-zh-cn=y' \
-            'CONFIG_PACKAGE_luci-i18n-attendedsysupgrade-zh-cn=y' \
-            'CONFIG_PACKAGE_luci-i18n-autoreboot-zh-cn=y' \
             'CONFIG_PACKAGE_luci-i18n-ddnsto-zh-cn=y' \
-            'CONFIG_PACKAGE_luci-i18n-diskman-zh-cn=y' \
             'CONFIG_PACKAGE_luci-i18n-dockerman-zh-cn=y' \
-            'CONFIG_PACKAGE_luci-i18n-filemanager-zh-cn=y' \
             'CONFIG_PACKAGE_luci-i18n-firewall-zh-cn=y' \
-            'CONFIG_PACKAGE_luci-i18n-homeproxy-zh-cn=y' \
             'CONFIG_PACKAGE_luci-i18n-lucky-zh-cn=y' \
             'CONFIG_PACKAGE_luci-i18n-package-manager-zh-cn=y' \
-            'CONFIG_PACKAGE_luci-i18n-ttyd-zh-cn=y' \
-            'CONFIG_PACKAGE_luci-i18n-upnp-zh-cn=y' \
+            'CONFIG_PACKAGE_lucky=y' \
             'CONFIG_PACKAGE_mkf2fs=y' \
             'CONFIG_PACKAGE_mt7981-wo-firmware=y' \
             'CONFIG_PACKAGE_mtd=y' \
-            'CONFIG_PACKAGE_netifd=y' \
-            'CONFIG_PACKAGE_nftables=y' \
             'CONFIG_PACKAGE_odhcp6c=y' \
             'CONFIG_PACKAGE_odhcpd-ipv6only=y' \
             'CONFIG_PACKAGE_ppp=y' \
             'CONFIG_PACKAGE_ppp-mod-pppoe=y' \
             'CONFIG_PACKAGE_procd-ujail=y' \
             'CONFIG_PACKAGE_sed=y' \
+            'CONFIG_PACKAGE_tar=y' \
             'CONFIG_PACKAGE_uboot-envtools=y' \
             'CONFIG_PACKAGE_uci=y' \
             'CONFIG_PACKAGE_uclient-fetch=y' \
             'CONFIG_PACKAGE_urandom-seed=y' \
             'CONFIG_PACKAGE_urngd=y' \
             'CONFIG_PACKAGE_wpad-openssl=y' \
+            'CONFIG_PACKAGE_xz-utils=y' \
             'CONFIG_PACKAGE_zram-swap=y' \
             >> .config
           for p in ${EXTRA_PACKAGES}; do
             echo "CONFIG_PACKAGE_${p}=y" >> .config
           done
+          # 在 defconfig 之前记录所有显式请求的包名（含上方内置清单与 EXTRA_PACKAGES）
+          grep -E '^CONFIG_PACKAGE_[^=]+=y$' .config | sed -E 's/^CONFIG_PACKAGE_(.+)=y$/\1/' | sort -u > /tmp/requested-pkgs.txt
           make defconfig
           echo "==> 确认目标与分区大小："
           grep -E 'CONFIG_TARGET_mediatek_filogic_DEVICE_cmcc_rax3000m|CONFIG_TARGET_ROOTFS_PARTSIZE|CONFIG_CCACHE=' .config
-          if [ -n "$EXTRA_PACKAGES" ]; then
-            echo "==> 确认额外包："
-            for p in ${EXTRA_PACKAGES}; do grep "CONFIG_PACKAGE_${p}=" .config || true; done
+          # 严格校验：显式指定的包若有任何一个被 defconfig 因依赖不满足而丢弃，立即失败止损（避免数小时后产出缺包固件）
+          MISSING_PKGS=""
+          while IFS= read -r p; do
+            [ -z "$p" ] && continue
+            grep -q "^CONFIG_PACKAGE_${p}=y$" .config || MISSING_PKGS="$MISSING_PKGS $p"
+          done < /tmp/requested-pkgs.txt
+          if [ -n "$MISSING_PKGS" ]; then
+            echo "!! 以下显式指定的软件包未进入最终 .config（依赖未满足、互斥或包名不存在）："
+            for p in $MISSING_PKGS; do
+              echo "   ---- $p ----"
+              grep -n -A16 "config PACKAGE_${p}$" tmp/.config-package.in | head -n 18 || true
+            done
+            exit 1
           fi
+          echo "==> 严格包校验通过：$(wc -l < /tmp/requested-pkgs.txt) 个显式请求包全部进入最终 .config"
 
       - name: Download packages
         run: |
           cd openwrt
-          make -j8 download
+          # lucky 等包直接从 GitHub Releases 下载预编译二进制，偶发网络抖动通过多轮重试自动恢复
+          make -j8 download || make -j4 download || make -j1 download
           find dl -size -1024c -exec ls -l {} \;
           find dl -size -1024c -exec rm -f {} \;
 
@@ -279,7 +289,7 @@ jobs:
           # kernel/base-files/libc 由 IB 强制按精确版本追加，无需重复传入，也避免与 "base-files=版本" 重复约束
           grep -E '^CONFIG_PACKAGE_[^=]+=y$' openwrt/.config \
             | sed -E 's/^CONFIG_PACKAGE_(.+)=y$/\1/' \
-            | grep -vE '^(docker|dockerd|luci-app-dockerman|luci-i18n-dockerman-zh-cn|kernel|base-files|libc)$' \
+            | grep -vE '^(docker|dockerd|docker-compose|containerd|runc|luci-app-dockerman|luci-i18n-dockerman-zh-cn|kernel|base-files|libc)$' \
             | sort -u \
             | grep -Fxf ib-real-pkgs.txt > lite-pkgs.txt || true
           [ -s lite-pkgs.txt ] || { echo "!! 精简版包列表为空"; exit 1; }
@@ -300,7 +310,7 @@ jobs:
           fi
 
           LITE_PKGS="$(tr '\n' ' ' < lite-pkgs.txt)$EXCLUDES"
-          echo "==> 精简版包数量：$(wc -l < lite-pkgs.txt)（已过滤非软件包配置项与 Docker 四包）"
+          echo "==> 精简版包数量：$(wc -l < lite-pkgs.txt)（已过滤非软件包配置项与全部 Docker 相关包）"
           echo "==> 排除的冲突默认包：$EXCLUDES"
           # 关键：ImageBuilder 不会自动继承主编译的 openwrt/files/，必须显式通过 FILES 传入，
           # 否则精简版会丢失 /etc/uci-defaults/99-custom、/etc/custom.conf 与预置 AdGuardHome 核心
@@ -375,21 +385,31 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # 仅在编译与发布全部成功后记录「本次实际编译所用」的上游 HEAD，供 check-updates.yml 比对
+          # 仅在编译与发布全部成功后记录「本次实际编译所用」的上游 HEAD，供 check-updates.yml 比对。
+          # 直接用 GitHub Contents API 对远端最新 main 提交更新，避免编译期间远端 main 有新提交导致 git push non-fast-forward 失败。
           HEAD_SHA="${BUILT_UPSTREAM_HEAD:-}"
           if [ -z "$HEAD_SHA" ]; then
             HEAD_SHA="$(git ls-remote "https://github.com/immortalwrt/immortalwrt.git" "refs/heads/${BRANCH}" | awk '{print $1}')"
           fi
           [ -n "$HEAD_SHA" ] || { echo "!! 获取上游 HEAD 失败，跳过记录"; exit 0; }
-          mkdir -p state
-          printf '%s\n' "$HEAD_SHA" > state/immortalwrt-head.txt
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add state/immortalwrt-head.txt
-          if git diff --cached --quiet; then
-            echo "==> 上游 HEAD 未变化，无需更新状态"
-            exit 0
+          B64="$(printf '%s\n' "$HEAD_SHA" | base64 -w0)"
+          ok=0
+          for attempt in 1 2 3; do
+            FILE_SHA="$(gh api "repos/${{ github.repository }}/contents/state/immortalwrt-head.txt?ref=main" --jq '.sha' 2>/dev/null || true)"
+            args=(-X PUT "repos/${{ github.repository }}/contents/state/immortalwrt-head.txt"
+                  -f message="chore: record ImmortalWrt ${BRANCH} head" -f content="$B64" -f branch=main)
+            if [ -n "$FILE_SHA" ] && [ "$FILE_SHA" != "null" ]; then
+              args+=(-f sha="$FILE_SHA")
+            fi
+            if gh api "${args[@]}" >/dev/null; then
+              ok=1
+              break
+            fi
+            echo "==> 写入 state/immortalwrt-head.txt 第 $attempt 次冲突，5 秒后重试..."
+            sleep 5
+          done
+          if [ "$ok" = "1" ]; then
+            echo "==> 已记录上游 HEAD（API 直写，无推送冲突）：$HEAD_SHA"
+          else
+            echo "!! 记录上游 HEAD 失败（不影响已发布固件）"
           fi
-          git commit -m "chore: record ImmortalWrt $BRANCH head"
-          git push "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" HEAD:main
-          echo "==> 已记录上游 HEAD：$HEAD_SHA"

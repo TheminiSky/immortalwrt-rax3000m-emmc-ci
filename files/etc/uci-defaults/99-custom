@@ -75,6 +75,17 @@ if ! grep -q '^options mt7915e wed_enable=Y' /etc/modules.conf 2>/dev/null; then
   echo 'options mt7915e wed_enable=Y' >> /etc/modules.conf
 fi
 
+# ===== apk 软件源切换为国内镜像（中科大 USTC）并预热索引 =====
+# 只替换官方 ImmortalWrt 源，第三方源（GitHub）保持不变；如需恢复官方源反向替换即可
+if [ -f /etc/apk/repositories.d/distfeeds.list ]; then
+  sed -e 's|https://downloads.immortalwrt.org|https://mirrors.ustc.edu.cn/immortalwrt|g' \
+      -e 's|https://mirrors.vsean.net/openwrt|https://mirrors.ustc.edu.cn/immortalwrt|g' \
+      /etc/apk/repositories.d/distfeeds.list > /tmp/distfeeds.list.new && \
+    mv /tmp/distfeeds.list.new /etc/apk/repositories.d/distfeeds.list
+fi
+# 开机 30 秒后后台预热 apk 索引，避免首次打开「软件包」页面长时间等待；不需要可注释掉
+nohup sh -c 'sleep 30; apk update >/dev/null 2>&1' >/dev/null 2>&1 &
+
 # ===== 方式二：直接在此填写（取消注释并填自己的值，切勿提交真实密码）=====
 # uci set wireless.default_radio0.ssid='你的WiFi名称'
 # uci set wireless.default_radio0.encryption='psk2'

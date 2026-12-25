@@ -319,3 +319,23 @@ jobs:
             --notes "源码分支：$BRANCH / rootfs：${ROOTFS_SIZE}MB / 类型：含 Docker 版。产物含 sysupgrade.itb、eMMC 首次刷机文件与 SHA256SUMS.txt。" \
             --target "$GITHUB_SHA"
           gh release list --limit 4
+
+      - name: Record upstream head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # 仅在编译与发布全部成功后记录上游 HEAD，供 check-updates.yml 比对
+          HEAD_SHA="$(git ls-remote "https://github.com/immortalwrt/immortalwrt.git" "refs/heads/${BRANCH}" | awk '{print $1}')"
+          [ -n "$HEAD_SHA" ] || { echo "!! 获取上游 HEAD 失败，跳过记录"; exit 0; }
+          mkdir -p state
+          printf '%s\n' "$HEAD_SHA" > state/immortalwrt-head.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state/immortalwrt-head.txt
+          if git diff --cached --quiet; then
+            echo "==> 上游 HEAD 未变化，无需更新状态"
+            exit 0
+          fi
+          git commit -m "chore: record ImmortalWrt $BRANCH head"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" HEAD:main
+          echo "==> 已记录上游 HEAD：$HEAD_SHA"

@@ -1,17 +1,18 @@
-# GitHub Actions 云端编译 ImmortalWrt 固件（CMCC RAX3000M eMMC 版）
+# GitHub Actions 云端编译 ImmortalWrt 固件（CMCC RAX3000M eMMC 版 · 双版本）
 # 使用方法：
 #   1. 本仓库已含工作流与 scripts/diy.sh（第三方软件源配置）
-#   2. 仓库 → Actions → "Build ImmortalWrt CMCC RAX3000M eMMC (无 Docker)" → Run workflow
-#   3. 编译完成后自动发布到 Releases，同时保留 Artifacts 下载 immortalwrt-rax3000m-emmc 压缩包
+#   2. 仓库 → Actions → "Build ImmortalWrt CMCC RAX3000M eMMC (双版本)" → Run workflow
+#   3. 一次编译同时产出「无 Docker 精简版」与「含 Docker 版」，分别上传 Artifacts 并发布到 Releases
 #
 # 默认基于 ImmortalWrt 25.12，rootfs 10GB（适配 64G eMMC），预装指定基础包与中文语言包（DDNSTO/Lucky 由语言包依赖自动安装）。
 # 如需额外内置组件，在 extra_packages 里填空格分隔的包名，例如：
-#   dockerd docker docker-compose luci-app-dockerman luci-i18n-dockerman-zh-cn
+#   docker-compose luci-i18n-dockerman-zh-cn
+# 一次完整编译生成全部 ipk + ImageBuilder，两次 make image 组装出两版固件（仅差 docker/dockerd/luci-app-dockerman/luci-i18n-dockerman-zh-cn）。
 # 第三方软件源在 scripts/diy.sh 的 EXTRA_FEEDS 中配置；
 # 首次启动自定义脚本（uci-defaults）在 files/etc/uci-defaults/99-custom 中配置；
 # Wi-Fi / 管理密码 / PPPoE 等敏感项建议在仓库 Secrets 中设置，避免明文入仓。
 
-name: Build ImmortalWrt CMCC RAX3000M eMMC (无 Docker)
+name: Build ImmortalWrt CMCC RAX3000M eMMC (双版本)
 
 on:
   workflow_dispatch:
@@ -31,7 +32,7 @@ on:
         default: '10240'
         type: string
       extra_packages:
-        description: '额外内置包（空格分隔，可留空）'
+        description: '额外内置包（同时追加到两版，空格分隔，可留空）'
         required: false
         default: ''
         type: string
@@ -77,7 +78,7 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
             build-essential clang flex bison g++ gawk gcc-multilib g++-multilib \
             gettext git libncurses-dev libssl-dev python3 python3-setuptools \
-            rsync swig unzip zlib1g-dev file wget xz-utils ccache
+            rsync swig unzip zlib1g-dev file wget xz-utils ccache zstd
 
       - name: Clone ImmortalWrt source
         run: |
@@ -145,6 +146,7 @@ jobs:
             'CONFIG_TARGET_mediatek_filogic_DEVICE_cmcc_rax3000m=y' \
             "CONFIG_TARGET_ROOTFS_PARTSIZE=${ROOTFS_SIZE}" \
             'CONFIG_CCACHE=y' \
+            'CONFIG_IB=y' \
             > .config
           printf '%s\n' \
             'CONFIG_PACKAGE_apk-openssl=y' \
@@ -156,6 +158,8 @@ jobs:
             'CONFIG_PACKAGE_coreutils-sort=y' \
             'CONFIG_PACKAGE_default-settings-chn=y' \
             'CONFIG_PACKAGE_dnsmasq-full=y' \
+            'CONFIG_PACKAGE_docker=y' \
+            'CONFIG_PACKAGE_dockerd=y' \
             'CONFIG_PACKAGE_dropbear=y' \
             'CONFIG_PACKAGE_f2fsck=y' \
             'CONFIG_PACKAGE_firewall4=y' \
@@ -178,12 +182,14 @@ jobs:
             'CONFIG_PACKAGE_logd=y' \
             'CONFIG_PACKAGE_luci=y' \
             'CONFIG_PACKAGE_luci-app-adguardhome-tk=y' \
+            'CONFIG_PACKAGE_luci-app-dockerman=y' \
             'CONFIG_PACKAGE_luci-i18n-adguardhome-tk-zh-cn=y' \
             'CONFIG_PACKAGE_luci-i18n-argon-config-zh-cn=y' \
             'CONFIG_PACKAGE_luci-i18n-attendedsysupgrade-zh-cn=y' \
             'CONFIG_PACKAGE_luci-i18n-autoreboot-zh-cn=y' \
             'CONFIG_PACKAGE_luci-i18n-ddnsto-zh-cn=y' \
             'CONFIG_PACKAGE_luci-i18n-diskman-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-dockerman-zh-cn=y' \
             'CONFIG_PACKAGE_luci-i18n-filemanager-zh-cn=y' \
             'CONFIG_PACKAGE_luci-i18n-firewall-zh-cn=y' \
             'CONFIG_PACKAGE_luci-i18n-homeproxy-zh-cn=y' \
@@ -234,32 +240,68 @@ jobs:
           echo "==> 使用 $(nproc) 线程编译"
           make -j$(nproc) || make -j1 || make -j1 V=s
 
-      - name: Collect eMMC artifacts
+      - name: Build lite variant (ImageBuilder)
         run: |
-          mkdir -p artifacts
+          mkdir -p ib
+          tar -I zstd -xf openwrt/bin/targets/mediatek/filogic/*-imagebuilder-*.tar.zst -C ib
+          IB_DIR="$(find ib -maxdepth 1 -type d -name '*-imagebuilder-*' | head -n1)"
+          [ -n "$IB_DIR" ] || { echo "!! 未找到 ImageBuilder 目录"; exit 1; }
+          echo "==> ImageBuilder：$IB_DIR"
+          # 并集 .config 中去掉 4 个 Docker 包，其余全部装入精简版
+          LITE_PKGS="$(grep -E '^CONFIG_PACKAGE_[^=]+=y$' openwrt/.config \
+            | sed -E 's/^CONFIG_PACKAGE_(.+)=y$/\1/' \
+            | grep -vE '^(docker|dockerd|luci-app-dockerman|luci-i18n-dockerman-zh-cn)$' \
+            | tr '\n' ' ')"
+          echo "==> 精简版包数量：$(echo $LITE_PKGS | wc -w)"
+          (cd "$IB_DIR" && make image PROFILE=cmcc_rax3000m PACKAGES="$LITE_PKGS")
+          IB_BIN="$IB_DIR/bin/targets/mediatek/filogic"
+          LITE_ITB="$(find "$IB_BIN" -maxdepth 1 -name 'immortalwrt-*-cmcc_rax3000m-squashfs-sysupgrade.itb' | head -n1)"
+          [ -f "$LITE_ITB" ] || { echo "!! 精简版 sysupgrade.itb 未生成"; exit 1; }
+          mkdir -p artifacts-lite
+          cp "$LITE_ITB" artifacts-lite/
+          echo "==> 精简版固件：$LITE_ITB"
+
+      - name: Collect eMMC artifacts (both variants)
+        run: |
+          mkdir -p artifacts-lite artifacts-docker
           DIR="openwrt/bin/targets/mediatek/filogic"
-          echo "==> 构建产物："
+          echo "==> 主编译产物："
           ls -lh "$DIR"
+          # 两版共用的 eMMC 刷机文件与恢复镜像
           for pat in \
-            "immortalwrt-*-cmcc_rax3000m-squashfs-sysupgrade.itb" \
             "immortalwrt-*-cmcc_rax3000m-emmc-gpt.bin" \
             "immortalwrt-*-cmcc_rax3000m-emmc-preloader.bin" \
             "immortalwrt-*-cmcc_rax3000m-emmc-bl31-uboot.fip" \
             "immortalwrt-*-cmcc_rax3000m-initramfs-recovery.itb" \
             "sha256sums"; do
             for f in "$DIR"/$pat; do
-              [ -f "$f" ] && cp "$f" artifacts/
+              [ -f "$f" ] && cp "$f" artifacts-lite/ && cp "$f" artifacts-docker/
             done
           done
-          (cd artifacts && sha256sum * > SHA256SUMS.txt)
-          echo "==> 已收集："
-          ls -lh artifacts
+          # 含 Docker 版 sysupgrade.itb（主编译直接产出）
+          for f in "$DIR"/immortalwrt-*-cmcc_rax3000m-squashfs-sysupgrade.itb; do
+            [ -f "$f" ] && cp "$f" artifacts-docker/
+          done
+          (cd artifacts-lite && rm -f SHA256SUMS.txt && sha256sum * > SHA256SUMS.txt)
+          (cd artifacts-docker && rm -f SHA256SUMS.txt && sha256sum * > SHA256SUMS.txt)
+          echo "==> 精简版："
+          ls -lh artifacts-lite
+          echo "==> 含 Docker 版："
+          ls -lh artifacts-docker
 
-      - name: Upload firmware
+      - name: Upload firmware (lite)
         uses: actions/upload-artifact@v4
         with:
-          name: immortalwrt-rax3000m-emmc
-          path: artifacts/*
+          name: immortalwrt-rax3000m-emmc-lite
+          path: artifacts-lite/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload firmware (docker)
+        uses: actions/upload-artifact@v4
+        with:
+          name: immortalwrt-rax3000m-emmc-docker
+          path: artifacts-docker/*
           if-no-files-found: error
           retention-days: 30
 
@@ -267,9 +309,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="rax3000m-emmc-lite-$(date +'%Y%m%d-%H%M')"
-          TITLE="无 Docker 精简版 · $BRANCH · $(date +'%Y-%m-%d %H:%M')"
-          NOTES="源码分支：$BRANCH / rootfs：${ROOTFS_SIZE}MB / 类型：无 Docker 精简版。产物含 sysupgrade.itb、eMMC 首次刷机文件与 SHA256SUMS.txt。"
-          echo "==> 发布 Release：$TAG"
-          gh release create "$TAG" artifacts/* --title "$TITLE" --notes "$NOTES" --target "$GITHUB_SHA"
-          gh release view "$TAG" --json tagName,assets
+          TAG="$(date +'%Y%m%d-%H%M')"
+          gh release create "rax3000m-emmc-lite-$TAG" artifacts-lite/* \
+            --title "无 Docker 精简版 · $BRANCH · $(date +'%Y-%m-%d %H:%M')" \
+            --notes "源码分支：$BRANCH / rootfs：${ROOTFS_SIZE}MB / 类型：无 Docker 精简版。产物含 sysupgrade.itb、eMMC 首次刷机文件与 SHA256SUMS.txt。" \
+            --target "$GITHUB_SHA"
+          gh release create "rax3000m-emmc-docker-$TAG" artifacts-docker/* \
+            --title "含 Docker 版 · $BRANCH · $(date +'%Y-%m-%d %H:%M')" \
+            --notes "源码分支：$BRANCH / rootfs：${ROOTFS_SIZE}MB / 类型：含 Docker 版。产物含 sysupgrade.itb、eMMC 首次刷机文件与 SHA256SUMS.txt。" \
+            --target "$GITHUB_SHA"
+          gh release list --limit 4

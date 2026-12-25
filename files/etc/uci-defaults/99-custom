@@ -13,8 +13,23 @@
 #   PPPOE_PASSWD   宽带 PPPoE 密码
 # 未设置的项会自动跳过，不会写入占位符。
 
-# ===== 方式一：从构建时注入的 /etc/custom.conf 自动应用（推荐）=====
-if [ -f /etc/custom.conf ]; then
+# ===== 保留配置升级保护 =====
+# 以下标记文件和 custom.conf 加入 sysupgrade 保留列表：
+# 之后刷机只要勾选「保留配置」，这两个文件就会被保留，首启脚本据此判断「不是全新首次启动」，
+# 不再用 Secrets 覆盖你后来在后台修改过的 Wi-Fi、root 密码、PPPoE 和硬件加速开关。
+[ -f /etc/sysupgrade.conf ] || touch /etc/sysupgrade.conf
+if ! grep -qxF '/etc/custom-init.done' /etc/sysupgrade.conf 2>/dev/null; then
+  echo '/etc/custom-init.done' >> /etc/sysupgrade.conf
+fi
+if ! grep -qxF '/etc/custom.conf' /etc/sysupgrade.conf 2>/dev/null; then
+  echo '/etc/custom.conf' >> /etc/sysupgrade.conf
+fi
+
+if [ ! -f /etc/custom-init.done ]; then
+  # ===== 首次全新启动才执行的初始化 =====
+
+  # 方式一：从构建时注入的 /etc/custom.conf 应用
+  if [ -f /etc/custom.conf ]; then
   . /etc/custom.conf
 
   # Wi-Fi 名称与密码（2.4G / 5G）
@@ -46,6 +61,23 @@ if [ -f /etc/custom.conf ]; then
   fi
 fi
 
+  # ===== 默认开启 MT7981 硬件加速（HFO + 5GHz WED），仅首次设置，后续尊重你的开关 =====
+  if [ -f /etc/config/firewall ]; then
+    uci -q set firewall.@defaults[0].flow_offloading='1'
+    uci -q set firewall.@defaults[0].flow_offloading_hw='1'
+    uci -q commit firewall
+  fi
+  # 5GHz Wi-Fi 无线卸载 WED（24.10+ 写在 /etc/modules.conf）
+  if ! grep -q '^options mt7915e wed_enable=Y' /etc/modules.conf 2>/dev/null; then
+    echo 'options mt7915e wed_enable=Y' >> /etc/modules.conf
+  fi
+
+  # 标记首次初始化已完成（该文件已在上方加入 sysupgrade 保留列表）
+  touch /etc/custom-init.done
+fi
+
+# ===== 以下段为幂等优化，保留配置升级时也会安全执行 =====
+
 # ===== AdGuardHome 核心兼容 =====
 # 固件已预置核心到 /usr/bin/AdGuardHome/AdGuardHome（目录），与插件默认 binpath 一致，
 # 因此正常情况下本段不会触发；仅当用户额外安装独立 adguardhome 核心包（/usr/bin/AdGuardHome 为文件）时，
@@ -60,18 +92,6 @@ if [ -f /etc/config/AdGuardHome ] && [ -f /usr/bin/AdGuardHome ]; then
     /etc/init.d/adguardhome disable >/dev/null 2>&1
     /etc/init.d/adguardhome stop >/dev/null 2>&1
   fi
-fi
-
-# ===== 默认开启 MT7981 硬件加速（HFO + 5GHz WED）=====
-# 有线/路由 NAT 流量由 PPE 硬件卸载；若不需要可注释掉下面三行
-if [ -f /etc/config/firewall ]; then
-  uci -q set firewall.@defaults[0].flow_offloading='1'
-  uci -q set firewall.@defaults[0].flow_offloading_hw='1'
-  uci -q commit firewall
-fi
-# 5GHz Wi-Fi 无线卸载 WED（仅加速 5GHz，与 Wi-Fi AQL 不兼容；24.10+ 写在 /etc/modules.conf）
-if ! grep -q '^options mt7915e wed_enable=Y' /etc/modules.conf 2>/dev/null; then
-  echo 'options mt7915e wed_enable=Y' >> /etc/modules.conf
 fi
 
 # ===== apk 软件源切换为国内镜像（vsean，ImmortalWrt 官方镜像）并预热索引 =====

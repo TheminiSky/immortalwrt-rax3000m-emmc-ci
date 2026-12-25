@@ -25,88 +25,88 @@ jobs:
         working-directory: openwrt
         run: |
           cat > /tmp/cands.txt <<'EOF'
-apk-openssl
-autocore
-automount
-base-files
-block-mount
-ca-bundle
-coreutils-sort
-default-settings-chn
-dnsmasq-full
-docker
-dockerd
-dropbear
-f2fsck
-firewall4
-fitblk
-fstools
-gawk
-grep
-kmod-crypto-hw-safexcel
-kmod-gpio-button-hotplug
-kmod-leds-gpio
-kmod-mt7915e
-kmod-mt7981-firmware
-kmod-nf-nathelper
-kmod-nft-offload
-kmod-usb3
-kmod-zram
-libc
-libgcc
-libustream-openssl
-logd
-luci
-luci-app-adguardhome-tk
-luci-app-dockerman
-luci-i18n-adguardhome-tk-zh-cn
-luci-i18n-argon-config-zh-cn
-luci-i18n-attendedsysupgrade-zh-cn
-luci-i18n-autoreboot-zh-cn
-luci-i18n-ddnsto-zh-cn
-luci-i18n-diskman-zh-cn
-luci-i18n-dockerman-zh-cn
-luci-i18n-filemanager-zh-cn
-luci-i18n-firewall-zh-cn
-luci-i18n-homeproxy-zh-cn
-luci-i18n-lucky-zh-cn
-luci-i18n-package-manager-zh-cn
-luci-i18n-ttyd-zh-cn
-luci-i18n-upnp-zh-cn
-mkf2fs
-mt7981-wo-firmware
-mtd
-netifd
-nftables
-odhcp6c
-odhcpd-ipv6only
-ppp
-ppp-mod-pppoe
-procd-ujail
-sed
-uboot-envtools
-uci
-uclient-fetch
-urandom-seed
-urngd
-wpad-openssl
-zram-swap
-luci-app-ddnsto
-ddnsto
-luci-app-lucky
-lucky
-luci-app-homeproxy
-luci-app-ttyd
-luci-app-upnp
-luci-app-autoreboot
-luci-app-argon-config
-luci-app-diskman
-luci-app-filemanager
-luci-app-attendedsysupgrade
-lua
-libubus-lua
-libuci-lua
-EOF
+          apk-openssl
+          autocore
+          automount
+          base-files
+          block-mount
+          ca-bundle
+          coreutils-sort
+          default-settings-chn
+          dnsmasq-full
+          docker
+          dockerd
+          dropbear
+          f2fsck
+          firewall4
+          fitblk
+          fstools
+          gawk
+          grep
+          kmod-crypto-hw-safexcel
+          kmod-gpio-button-hotplug
+          kmod-leds-gpio
+          kmod-mt7915e
+          kmod-mt7981-firmware
+          kmod-nf-nathelper
+          kmod-nft-offload
+          kmod-usb3
+          kmod-zram
+          libc
+          libgcc
+          libustream-openssl
+          logd
+          luci
+          luci-app-adguardhome-tk
+          luci-app-dockerman
+          luci-i18n-adguardhome-tk-zh-cn
+          luci-i18n-argon-config-zh-cn
+          luci-i18n-attendedsysupgrade-zh-cn
+          luci-i18n-autoreboot-zh-cn
+          luci-i18n-ddnsto-zh-cn
+          luci-i18n-diskman-zh-cn
+          luci-i18n-dockerman-zh-cn
+          luci-i18n-filemanager-zh-cn
+          luci-i18n-firewall-zh-cn
+          luci-i18n-homeproxy-zh-cn
+          luci-i18n-lucky-zh-cn
+          luci-i18n-package-manager-zh-cn
+          luci-i18n-ttyd-zh-cn
+          luci-i18n-upnp-zh-cn
+          mkf2fs
+          mt7981-wo-firmware
+          mtd
+          netifd
+          nftables
+          odhcp6c
+          odhcpd-ipv6only
+          ppp
+          ppp-mod-pppoe
+          procd-ujail
+          sed
+          uboot-envtools
+          uci
+          uclient-fetch
+          urandom-seed
+          urngd
+          wpad-openssl
+          zram-swap
+          luci-app-ddnsto
+          ddnsto
+          luci-app-lucky
+          lucky
+          luci-app-homeproxy
+          luci-app-ttyd
+          luci-app-upnp
+          luci-app-autoreboot
+          luci-app-argon-config
+          luci-app-diskman
+          luci-app-filemanager
+          luci-app-attendedsysupgrade
+          lua
+          libubus-lua
+          libuci-lua
+          EOF
           printf '%s\n' \
             'CONFIG_TARGET_mediatek=y' \
             'CONFIG_TARGET_mediatek_filogic=y' \
@@ -197,23 +197,23 @@ EOF
           echo "===== DIAG RESULTS ====="
           ls -la package/luci-app-adguardhome-tk/Makefile
           python3 - <<'PYEOF'
-import os,re
+          import os,re
 cfg=open(".config").read()
-cands=[l.strip() for l in open("/tmp/cands.txt").read().splitlines() if l.strip()]
-for extra in ['luci-app-adguardhome-tk','luci-app-dockerman','docker','dockerd','libustream-openssl']:
-    if extra not in cands: cands.append(extra)
-txt=open("tmp/.config-package.in").read() if os.path.exists("tmp/.config-package.in") else ""
-for p in cands:
-    enabled=("CONFIG_PACKAGE_"+p+"=y") in cfg
-    m=re.search(r"^config PACKAGE_"+re.escape(p)+r"\n(?:\t.*\n)*",txt,re.M)
-    status="ENABLED" if enabled else "DROPPED"
-    print("[DIAG] "+p+": "+status)
+          cands=[l.strip() for l in open("/tmp/cands.txt").read().splitlines() if l.strip()]
+          for extra in ['luci-app-adguardhome-tk','luci-app-dockerman','docker','dockerd','libustream-openssl']:
+              if extra not in cands: cands.append(extra)
+          txt=open("tmp/.config-package.in").read() if os.path.exists("tmp/.config-package.in") else ""
+          for p in cands:
+              enabled=("CONFIG_PACKAGE_"+p+"=y") in cfg
+              m=re.search(r"^config PACKAGE_"+re.escape(p)+r"\n(?:\t.*\n)*",txt,re.M)
+              status="ENABLED" if enabled else "DROPPED"
+              print("[DIAG] "+p+": "+status)
     if not enabled:
-        if m:
-            print("  KCONFIG: "+" | ".join(x.strip() for x in m.group(0).splitlines()[:14]))
-        else:
-            print("  NOT FOUND in tmp/.config-package.in")
+                  if m:
+                      print("  KCONFIG: "+" | ".join(x.strip() for x in m.group(0).splitlines()[:14]))
+                  else:
+                      print("  NOT FOUND in tmp/.config-package.in")
             pi=open("tmp/.packageinfo").read() if os.path.exists("tmp/.packageinfo") else ""
-            blocks=[b for b in pi.split("\n\n") if ("Package: "+p) in b]
+                      blocks=[b for b in pi.split("\n\n") if ("Package: "+p) in b]
             if blocks: print("  PKGINFO: "+" | ".join(blocks[0].splitlines()[:14]))
-PYEOF
+          PYEOF

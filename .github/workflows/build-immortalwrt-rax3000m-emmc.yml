@@ -4,7 +4,7 @@
 #   2. 仓库 → Actions → "Build ImmortalWrt CMCC RAX3000M eMMC" → Run workflow
 #   3. 编译完成后在本次运行的 Artifacts 中下载 immortalwrt-rax3000m-emmc 压缩包
 #
-# 默认输出干净的官方固件（rootfs 512MB，给后续 Docker/直播源留空间）。
+# 默认输出干净的官方固件（rootfs 10GB，适配 64G eMMC，方便安装 Docker/直播源等软件）。
 # 如需内置组件，在 extra_packages 里填空格分隔的包名，例如：
 #   dockerd docker docker-compose luci-app-dockerman luci-i18n-dockerman-zh-cn
 # 第三方软件源（如 Node 22）在 scripts/diy.sh 的 EXTRA_FEEDS 中配置。
@@ -24,9 +24,9 @@ on:
           - openwrt-25.12
           - openwrt-23.05
       rootfs_size:
-        description: 'rootfs 分区大小（MB，eMMC 建议 512 或 1024）'
+        description: 'rootfs 分区大小（MB，64G eMMC 默认 10240 = 10GB）'
         required: true
-        default: '512'
+        default: '10240'
         type: string
       extra_packages:
         description: '额外内置包（空格分隔，可留空）'
@@ -41,7 +41,7 @@ jobs:
 
     env:
       BRANCH: ${{ inputs.branch || 'openwrt-24.10' }}
-      ROOTFS_SIZE: ${{ inputs.rootfs_size || '512' }}
+      ROOTFS_SIZE: ${{ inputs.rootfs_size || '10240' }}
       EXTRA_PACKAGES: ${{ inputs.extra_packages || '' }}
 
     steps:

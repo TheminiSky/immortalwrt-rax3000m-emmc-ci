@@ -119,6 +119,7 @@ jobs:
             'CONFIG_PACKAGE_block-mount=y' \
             'CONFIG_PACKAGE_bridger=y' \
             'CONFIG_PACKAGE_ca-bundle=y' \
+            'CONFIG_PACKAGE_coreutils-sort=y' \
             'CONFIG_PACKAGE_default-settings-chn=y' \
             'CONFIG_PACKAGE_dnsmasq-full=y' \
             'CONFIG_PACKAGE_dropbear=y' \
@@ -126,6 +127,8 @@ jobs:
             'CONFIG_PACKAGE_firewall4=y' \
             'CONFIG_PACKAGE_fitblk=y' \
             'CONFIG_PACKAGE_fstools=y' \
+            'CONFIG_PACKAGE_gawk=y' \
+            'CONFIG_PACKAGE_grep=y' \
             'CONFIG_PACKAGE_kmod-crypto-hw-safexcel=y' \
             'CONFIG_PACKAGE_kmod-gpio-button-hotplug=y' \
             'CONFIG_PACKAGE_kmod-leds-gpio=y' \
@@ -163,6 +166,7 @@ jobs:
             'CONFIG_PACKAGE_ppp=y' \
             'CONFIG_PACKAGE_ppp-mod-pppoe=y' \
             'CONFIG_PACKAGE_procd-ujail=y' \
+            'CONFIG_PACKAGE_sed=y' \
             'CONFIG_PACKAGE_uboot-envtools=y' \
             'CONFIG_PACKAGE_uci=y' \
             'CONFIG_PACKAGE_uclient-fetch=y' \

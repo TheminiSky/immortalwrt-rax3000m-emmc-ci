@@ -26,3 +26,33 @@ for line in $EXTRA_FEEDS; do
   ./scripts/feeds update "$name" || { echo "!! 第三方源 $name 更新失败，跳过"; continue; }
   ./scripts/feeds install -a -p "$name" || { echo "!! 第三方源 $name 安装失败，跳过"; continue; }
 done
+
+# ===== 预置 AdGuardHome 核心二进制（ARM64，免首次联网下载）=====
+# 放到 luci-app-adguardhome-tk 的默认 binpath：/usr/bin/AdGuardHome/AdGuardHome
+# 版本可通过 AGH_VERSION 覆盖；下载或校验失败不阻断编译，插件仍可在线更新核心。
+# 注意：已在固件内置核心，编译时不要再在 extra_packages 里添加 adguardhome 核心包（路径会冲突）。
+AGH_VERSION="${AGH_VERSION:-v1.0.3}"
+AGH_ARCH="${AGH_ARCH:-arm64}"
+AGH_ASSET="AdGuardHome_linux_${AGH_ARCH}.tar.gz"
+AGH_BIN="files/usr/bin/AdGuardHome/AdGuardHome"
+echo "==> 预置 AdGuardHome 核心：$AGH_VERSION ($AGH_ARCH)"
+(
+  set -e
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "$tmp"' EXIT
+  rel="$(curl -fsSL --max-time 30 --retry 2 "https://api.github.com/repos/AdguardTeam/AdGuardHome/releases/tags/${AGH_VERSION}")"
+  asset_id="$(printf '%s' "$rel" | python3 -c "import sys,json;d=json.load(sys.stdin);print(next(a['id'] for a in d['assets'] if a['name']=='$AGH_ASSET'))")"
+  sum_id="$(printf '%s' "$rel" | python3 -c "import sys,json;d=json.load(sys.stdin);print(next(a['id'] for a in d['assets'] if a['name']=='checksums.txt'))")"
+  curl -fsSL --max-time 300 --retry 3 --retry-all-errors -H "Accept: application/octet-stream" \
+    "https://api.github.com/repos/AdguardTeam/AdGuardHome/releases/assets/${asset_id}" -o "$tmp/agh.tar.gz"
+  curl -fsSL --max-time 30 -H "Accept: application/octet-stream" \
+    "https://api.github.com/repos/AdguardTeam/AdGuardHome/releases/assets/${sum_id}" -o "$tmp/checksums.txt"
+  grep "  \./${AGH_ASSET}\$" "$tmp/checksums.txt" | sed 's|\./||' > "$tmp/expect.sha256"
+  (cd "$tmp" && sha256sum -c expect.sha256)
+  mkdir -p "$(dirname "$AGH_BIN")"
+  tar -xzOf "$tmp/agh.tar.gz" "./AdGuardHome/AdGuardHome" > "$tmp/AdGuardHome" 2>/dev/null || \
+    tar -xzOf "$tmp/agh.tar.gz" "AdGuardHome/AdGuardHome" > "$tmp/AdGuardHome"
+  [ -s "$tmp/AdGuardHome" ]
+  install -m 0755 "$tmp/AdGuardHome" "$AGH_BIN"
+  echo "==> 核心已预置：$AGH_BIN ($(du -h "$AGH_BIN" | cut -f1))"
+) || echo "!! AdGuardHome 核心预置失败（不影响编译，插件可在线下载核心）"

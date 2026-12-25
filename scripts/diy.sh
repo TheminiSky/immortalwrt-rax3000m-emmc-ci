@@ -58,14 +58,14 @@ echo "==> 预置 AdGuardHome 核心：$AGH_VERSION ($AGH_ARCH)"
   asset_id="$(printf '%s' "$rel" | python3 -c "import sys,json;d=json.load(sys.stdin);print(next(a['id'] for a in d['assets'] if a['name']=='$AGH_ASSET'))")"
   sum_id="$(printf '%s' "$rel" | python3 -c "import sys,json;d=json.load(sys.stdin);print(next(a['id'] for a in d['assets'] if a['name']=='checksums.txt'))")"
   curl -fsSL --max-time 300 --retry 3 --retry-all-errors -H "Accept: application/octet-stream" \
-    "https://api.github.com/repos/AdguardTeam/AdGuardHome/releases/assets/${asset_id}" -o "$tmp/agh.tar.gz"
+    "https://api.github.com/repos/AdguardTeam/AdGuardHome/releases/assets/${asset_id}" -o "$tmp/${AGH_ASSET}"
   curl -fsSL --max-time 30 -H "Accept: application/octet-stream" \
     "https://api.github.com/repos/AdguardTeam/AdGuardHome/releases/assets/${sum_id}" -o "$tmp/checksums.txt"
   grep "  \./${AGH_ASSET}\$" "$tmp/checksums.txt" | sed 's|\./||' > "$tmp/expect.sha256"
-  (cd "$tmp" && sha256sum -c expect.sha256)
+  (cd "$tmp" && sha256sum -c expect.sha256) || { echo "!! AdGuardHome 核心 SHA256 校验失败"; exit 1; }
   mkdir -p "$(dirname "$AGH_BIN")"
-  tar -xzOf "$tmp/agh.tar.gz" "./AdGuardHome/AdGuardHome" > "$tmp/AdGuardHome" 2>/dev/null || \
-    tar -xzOf "$tmp/agh.tar.gz" "AdGuardHome/AdGuardHome" > "$tmp/AdGuardHome"
+  tar -xzOf "$tmp/${AGH_ASSET}" "./AdGuardHome/AdGuardHome" > "$tmp/AdGuardHome" 2>/dev/null || \
+    tar -xzOf "$tmp/${AGH_ASSET}" "AdGuardHome/AdGuardHome" > "$tmp/AdGuardHome"
   [ -s "$tmp/AdGuardHome" ]
   install -m 0755 "$tmp/AdGuardHome" "$AGH_BIN"
   echo "==> 核心已预置：$AGH_BIN ($(du -h "$AGH_BIN" | cut -f1))"

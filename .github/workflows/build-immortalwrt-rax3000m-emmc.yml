@@ -7,7 +7,8 @@
 # 默认基于 ImmortalWrt 25.12，rootfs 10GB（适配 64G eMMC），预装指定基础包与中文语言包（DDNSTO/Lucky 由语言包依赖自动安装）。
 # 如需额外内置组件，在 extra_packages 里填空格分隔的包名，例如：
 #   dockerd docker docker-compose luci-app-dockerman luci-i18n-dockerman-zh-cn
-# 第三方软件源在 scripts/diy.sh 的 EXTRA_FEEDS 中配置。
+# 第三方软件源在 scripts/diy.sh 的 EXTRA_FEEDS 中配置；
+# 首次启动自定义脚本（uci-defaults）在 files/etc/uci-defaults/99-custom 中配置。
 
 name: Build ImmortalWrt CMCC RAX3000M eMMC
 
@@ -68,6 +69,15 @@ jobs:
         run: |
           chmod +x "$GITHUB_WORKSPACE/scripts/diy.sh"
           bash "$GITHUB_WORKSPACE/scripts/diy.sh"
+
+      - name: Import custom files (uci-defaults)
+        run: |
+          if [ -d files ]; then
+            mkdir -p openwrt/files
+            cp -r files/. openwrt/files/
+            echo "==> 已导入自定义文件："
+            find openwrt/files -type f
+          fi
 
       - name: Generate .config for CMCC RAX3000M
         run: |

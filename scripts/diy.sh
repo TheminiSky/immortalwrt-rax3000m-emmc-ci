@@ -8,7 +8,6 @@ sed -i 's/192.168.1.1/192.168.0.1/g' package/base-files/files/bin/config_generat
 # 追加条目后会自动写入 feeds.conf.default、更新并安装该源；
 # 要在固件中内置其中的包，再到工作流的 .config 里启用（如 CONFIG_PACKAGE_luci-app-ddnsto=y）。
 EXTRA_FEEDS="
-adguardhome|https://github.com/w9315273/luci-app-adguardhome.git|main
 ddnsto|https://github.com/linkease/ddnsto-openwrt-package.git|main
 lucky|https://github.com/gdy666/luci-app-lucky.git|main
 kenzo|https://github.com/kenzok8/openwrt-packages.git|master
@@ -28,6 +27,16 @@ for line in $EXTRA_FEEDS; do
   ./scripts/feeds update "$name" || { echo "!! 第三方源 $name 更新失败，跳过"; continue; }
   ./scripts/feeds install -a -p "$name" || { echo "!! 第三方源 $name 安装失败，跳过"; continue; }
 done
+
+# ===== 非官方 AdGuardHome LuCI 插件（单包扁平仓库，不能作为 src-git feed）=====
+# w9315273/luci-app-adguardhome 根目录直接就是 Makefile（无子目录包结构），
+# 当作 feed 会导致 feeds update 生成空索引、index missing、插件无法被识别。
+# 直接克隆到 package/ 下由 OpenWrt 构建系统当作内置包识别。
+if [ ! -f package/luci-app-adguardhome-tk/Makefile ]; then
+  echo "==> 导入 luci-app-adguardhome-tk（单包仓库 → package/）"
+  git clone --depth=1 -b main https://github.com/w9315273/luci-app-adguardhome.git \
+    package/luci-app-adguardhome-tk || echo "!! 导入失败，固件将不含该插件"
+fi
 
 # ===== 调大 rpcd / LuCI RPC 超时（软件包页面等重操作不易超时）=====
 sed -i 's/option timeout 30/option timeout 60/g' package/system/rpcd/files/rpcd.config 2>/dev/null || true

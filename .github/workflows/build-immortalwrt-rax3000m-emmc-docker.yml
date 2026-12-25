@@ -107,6 +107,17 @@ jobs:
           restore-keys: |
             ccache-${{ runner.os }}-${{ inputs.branch || 'openwrt-25.12' }}-
 
+      - name: Apply LuCI patches
+        run: |
+          if [ -d patch/luci ]; then
+            for f in patch/luci/*.patch; do
+              [ -f "$f" ] || continue
+              echo "==> 应用 LuCI 补丁：$(basename "$f")"
+              patch -p1 --no-backup-if-mismatch -i "$GITHUB_WORKSPACE/$f" -d openwrt/feeds/luci || \
+                echo "!! 补丁 $f 应用失败，跳过（不影响编译）"
+            done
+          fi
+
       - name: Add third-party feeds (scripts/diy.sh)
         working-directory: openwrt
         run: |

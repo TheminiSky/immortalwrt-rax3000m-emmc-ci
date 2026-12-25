@@ -63,6 +63,18 @@ if [ -f /etc/config/AdGuardHome ] && [ -f /usr/bin/AdGuardHome ]; then
   fi
 fi
 
+# ===== 默认开启 MT7981 硬件加速（HFO + 5GHz WED）=====
+# 有线/路由 NAT 流量由 PPE 硬件卸载；若不需要可注释掉下面三行
+if [ -f /etc/config/firewall ]; then
+  uci -q set firewall.@defaults[0].flow_offloading='1'
+  uci -q set firewall.@defaults[0].flow_offloading_hw='1'
+  uci -q commit firewall
+fi
+# 5GHz Wi-Fi 无线卸载 WED（仅加速 5GHz，与 Wi-Fi AQL 不兼容；24.10+ 写在 /etc/modules.conf）
+if ! grep -q '^options mt7915e wed_enable=Y' /etc/modules.conf 2>/dev/null; then
+  echo 'options mt7915e wed_enable=Y' >> /etc/modules.conf
+fi
+
 # ===== 方式二：直接在此填写（取消注释并填自己的值，切勿提交真实密码）=====
 # uci set wireless.default_radio0.ssid='你的WiFi名称'
 # uci set wireless.default_radio0.encryption='psk2'

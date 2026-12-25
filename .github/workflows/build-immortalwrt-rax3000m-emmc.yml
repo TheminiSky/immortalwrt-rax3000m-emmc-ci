@@ -4,7 +4,7 @@
 #   2. 仓库 → Actions → "Build ImmortalWrt CMCC RAX3000M eMMC" → Run workflow
 #   3. 编译完成后在本次运行的 Artifacts 中下载 immortalwrt-rax3000m-emmc 压缩包
 #
-# 默认基于 ImmortalWrt 25.12，rootfs 10GB（适配 64G eMMC），预装 luci-app-ddnsto、luci-app-lucky。
+# 默认基于 ImmortalWrt 25.12，rootfs 10GB（适配 64G eMMC），预装指定基础包与中文语言包（DDNSTO/Lucky 由语言包依赖自动安装）。
 # 如需额外内置组件，在 extra_packages 里填空格分隔的包名，例如：
 #   dockerd docker docker-compose luci-app-dockerman luci-i18n-dockerman-zh-cn
 # 第三方软件源在 scripts/diy.sh 的 EXTRA_FEEDS 中配置。
@@ -79,8 +79,6 @@ jobs:
             "CONFIG_TARGET_ROOTFS_PARTSIZE=${ROOTFS_SIZE}" \
             > .config
           printf '%s\n' \
-            'CONFIG_PACKAGE_luci-app-ddnsto=y' \
-            'CONFIG_PACKAGE_luci-app-lucky=y' \
             'CONFIG_PACKAGE_luci-i18n-ddnsto-zh-cn=y' \
             'CONFIG_PACKAGE_luci-i18n-lucky-zh-cn=y' \
             'CONFIG_PACKAGE_apk-openssl=y' \

@@ -266,25 +266,30 @@ jobs:
           [ -n "$IB_DIR" ] || { echo "!! 未找到 ImageBuilder 目录"; exit 1; }
           echo "==> ImageBuilder：$IB_DIR"
 
-          # 先生成 IB 本地包索引（packages/Packages 文本索引与 packages.adb）
+          # 先确保 IB 本地包索引 packages.adb 生成（APK 模式下 IB 只生成 adb，不生成 Packages 文本索引）
           (cd "$IB_DIR" && make package_index)
 
-          # .config 中大量 CONFIG_PACKAGE_*=y 是内部 Kconfig 子开关（如 MAC80211_DEBUGFS、TAR_GZIP、
-          # dnsmasq_full_dnssec、passwall_INCLUDE_Xray），并不是真实软件包，直接传给 PACKAGES 会导致
-          # apk 报 "no such package"（Error 47）。这里与 IB 真实包索引的 Package: 集合取交集过滤。
-          awk '/^Package: /{print $2}' "$IB_DIR/packages/Packages" | sort -u > ib-real-pkgs.txt
+          # 从主编译产物 openwrt/bin/ 下各软件包目录的 Packages.manifest（APK 模式）/ Packages（opkg 模式）
+          # 提取真实包名（两者均含 "Package: <包名>" 字段，APK 模式不生成 Packages 文本文件）。
+          # 注意：.config 中大量 CONFIG_PACKAGE_*=y 是内部 Kconfig 子开关（如 MAC80211_DEBUGFS、TAR_GZIP、
+          # dnsmasq_full_dnssec、passwall_INCLUDE_Xray），并非软件包，直接传给 PACKAGES 会导致
+          # apk 报 "no such package"（Error 47）。这里与真实包名集合取交集过滤。
+          awk '/^Package: /{print $2}' $(find openwrt/bin -type f \( -name Packages -o -name Packages.manifest \)) 2>/dev/null | sort -u > ib-real-pkgs.txt
+          [ -s ib-real-pkgs.txt ] || { echo "!! 未找到主编译 Packages 包索引"; exit 1; }
+          # kernel/base-files/libc 由 IB 强制按精确版本追加，无需重复传入，也避免与 "base-files=版本" 重复约束
           grep -E '^CONFIG_PACKAGE_[^=]+=y$' openwrt/.config \
             | sed -E 's/^CONFIG_PACKAGE_(.+)=y$/\1/' \
-            | grep -vE '^(docker|dockerd|luci-app-dockerman|luci-i18n-dockerman-zh-cn)$' \
+            | grep -vE '^(docker|dockerd|luci-app-dockerman|luci-i18n-dockerman-zh-cn|kernel|base-files|libc)$' \
             | sort -u \
             | grep -Fxf ib-real-pkgs.txt > lite-pkgs.txt || true
+          [ -s lite-pkgs.txt ] || { echo "!! 精简版包列表为空"; exit 1; }
 
           # IB 会自动合并 DEFAULT_PACKAGES（如默认的 dnsmasq、wpad-basic），与已启用的替代包（如 dnsmasq-full、
-          # wpad-openssl）同时传入会互斥冲突。对不在精简集里的默认包用 IB 的 -包名 语法排除（kernel/base-files 除外）。
+          # wpad-openssl）同时传入会互斥冲突。对不在精简集里的默认包用 IB 的 -包名 语法排除。
           DEFAULT_PKGS="$(cd "$IB_DIR" && make -s info 2>/dev/null | sed -n 's/^[[:space:]]*Default Packages:[[:space:]]*//p' | tr ' ' '\n' | sed 's/=.*//' || true)"
           EXCLUDES=""
           for dp in $DEFAULT_PKGS; do
-            case "$dp" in kernel|base-files|"") continue ;; esac
+            case "$dp" in kernel|base-files|libc|"") continue ;; esac
             if ! grep -qxF "$dp" lite-pkgs.txt; then
               EXCLUDES="$EXCLUDES -$dp"
             fi

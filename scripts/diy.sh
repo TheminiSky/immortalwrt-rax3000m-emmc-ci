@@ -24,7 +24,7 @@ for line in $EXTRA_FEEDS; do
   fi
   echo "==> 添加第三方源：$name ($url;$branch)"
   echo "src-git ${name} ${url};${branch}" >> feeds.conf.default
-  ./scripts/feeds update "$name" || { echo "!! 第三方源 $name 更新失败，跳过"; continue; }
+  ./scripts/feeds update "$name" || { echo "!! 第三方源 $name 更新失败，跳过"; sed -i "/^src-git ${name} /d" feeds.conf.default; continue; }
 
   # ===== 修复 small 源里已失效的 boost-system 依赖 =====
   # ImmortalWrt 25.12 的 boost 1.90.0 中 Boost.System 已是 header-only，

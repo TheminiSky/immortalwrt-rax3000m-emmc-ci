@@ -4,7 +4,7 @@
 
 ## ✨ 版本对比
 
-| 对比项 | 无 Docker 精简版 (`-lite-`) | 含 Docker 版 (`-docker-`) |
+| 对比项 | 无 Docker 精简版 (`-lite.itb`) | 含 Docker 版 (`-docker.itb`) |
 |---|---|---|
 | 打包方式 | ImageBuilder 基于本次编译产物重新组装 | 主编译直接产出 |
 | Release 中的系统文件名 | `...-squashfs-sysupgrade-lite.itb` | `...-squashfs-sysupgrade-docker.itb` |
@@ -78,7 +78,7 @@ sha256sum -c SHA256SUMS.txt
 ```
 
 ### 2. 已是 OpenWrt / ImmortalWrt 系统 → 升级到本固件
-1. 在 LuCI「系统 → 备份/升级」上传对应版本的 `*-squashfs-sysupgrade.itb`，或 SSH 执行：
+1. 在 LuCI「系统 → 备份/升级」上传对应版本的 `*-squashfs-sysupgrade-*.itb`（精简版选 `-lite.itb`，含 Docker 版选 `-docker.itb`，二选一），或 SSH 执行：
    ```bash
    # 精简版示例（含 Docker 版请换成 -squashfs-sysupgrade-docker.itb）：
    sysupgrade -v /tmp/immortalwrt-mediatek-filogic-cmcc_rax3000m-squashfs-sysupgrade-lite.itb

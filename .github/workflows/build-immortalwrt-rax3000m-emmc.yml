@@ -39,6 +39,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   build:
@@ -50,7 +51,7 @@ jobs:
       ROOTFS_SIZE: ${{ inputs.rootfs_size || '10240' }}
       EXTRA_PACKAGES: ${{ inputs.extra_packages || '' }}
       CCACHE_DIR: ${{ github.workspace }}/openwrt/.ccache
-      CCACHE_MAXSIZE: 3G
+      CCACHE_MAXSIZE: 6G
       # 首次启动自定义配置（在仓库 Settings → Secrets 中设置，未设置则跳过）
       WIFI_SSID: ${{ secrets.WIFI_SSID }}
       WIFI_PASSWD: ${{ secrets.WIFI_PASSWD }}
@@ -296,6 +297,55 @@ jobs:
         with:
           path: openwrt/.ccache
           key: ccache-${{ runner.os }}-${{ inputs.branch || 'openwrt-25.12' }}-${{ github.run_id }}
+
+      - name: Cleanup old build caches
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          cur_id = int(os.environ["GITHUB_RUN_ID"])
+          branch = os.environ["BRANCH"]
+          prefixes = (f"ccache-Linux-{branch}-", f"toolchain-Linux-{branch}-")
+
+          raw = subprocess.check_output(
+              ["gh", "api", "--paginate", f"repos/{repo}/actions/caches?per_page=100"], text=True)
+          items = []
+          dec = json.JSONDecoder()
+          s = raw.lstrip()
+          while s:
+              obj, idx = dec.raw_decode(s)
+              if isinstance(obj, list):
+                  items.extend(obj)
+              else:
+                  items.extend(obj.get("actions_caches", []))
+              s = s[idx:].lstrip()
+
+          # 保护：本轮两类缓存都确认已保存成功，才允许删除旧缓存，避免误删最后的可用缓存
+          for p in prefixes:
+              if not any(it["key"] == f"{p}{cur_id}" for it in items):
+                  print(f"==> 本轮缓存 {p}{cur_id} 尚未落盘，跳过旧缓存清理")
+                  raise SystemExit(0)
+
+          deleted = 0
+          for it in items:
+              key, cid = it["key"], it["id"]
+              if not key.startswith(prefixes):
+                  continue
+              m = re.search(r"-(\d+)$", key)
+              if not m or int(m.group(1)) >= cur_id:
+                  continue
+              r = subprocess.run(["gh", "api", "-X", "DELETE", f"repos/{repo}/actions/caches/{cid}"], check=False)
+              if r.returncode == 0:
+                  print(f"==> 已清理旧缓存：{key} (id={cid})")
+                  deleted += 1
+              else:
+                  print(f"!! 清理失败（忽略）：{key}")
+          print(f"==> 旧缓存清理完成：共 {deleted} 条，仅保留本轮及更新的 ccache/toolchain 缓存")
+          PY
 
       - name: Build lite variant (ImageBuilder)
         run: |

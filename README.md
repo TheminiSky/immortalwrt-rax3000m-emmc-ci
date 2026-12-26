@@ -1,19 +1,20 @@
 # ImmortalWrt CMCC RAX3000M eMMC 云端固件（双版本）
 
-基于 **ImmortalWrt `openwrt-25.12`**（APK 包管理器）为 **中国移动 RAX3000M eMMC 版**（MediaTek MT7981 / Filogic 820，ARM64）定制的 GitHub Actions 云端编译仓库。一次构建同时发布 **无 Docker 精简版** 与 **含 Docker 版** 两套固件。
+基于 **ImmortalWrt `openwrt-25.12`**（APK 包管理器）为 **中国移动 RAX3000M eMMC 版**（MediaTek MT7981 / Filogic 820，ARM64）定制的 GitHub Actions 云端编译仓库。一次构建同时产出 **无 Docker 精简版** 与 **含 Docker 版** 两套固件，并**合并发布到同一个 GitHub Release**（每次构建只创建 1 个 Release，tag 形如 `rax3000m-emmc-YYYYMMDD-HHMM`）。
 
 ## ✨ 版本对比
 
 | 对比项 | 无 Docker 精简版 (`-lite-`) | 含 Docker 版 (`-docker-`) |
 |---|---|---|
 | 打包方式 | ImageBuilder 基于本次编译产物重新组装 | 主编译直接产出 |
+| Release 中的系统文件名 | `...-squashfs-sysupgrade-lite.itb` | `...-squashfs-sysupgrade-docker.itb` |
 | Docker 组件 | **完全不含**（`docker` / `dockerd` / `docker-compose` / `containerd` / `runc` / `luci-app-dockerman` 及其翻译均已剔除） | **内置完整 Docker 栈**（`docker` / `dockerd` / `luci-app-dockerman` 及中文包） |
 | 防火墙与网络 | `firewall4` + `nftables-json`、`dnsmasq-full`、`wpad-openssl`、PPPoE、IPv6 | 与精简版一致 |
 | 预装插件 | 与含 Docker 版完全一致（AGH、DDNSTO、Lucky、HomeProxy、DiskMan、Ttyd 等全部保留） | 与精简版完全一致 |
 | 自定义文件与 AGH 核心 | 显式传入 `FILES` 与 `ROOTFS_PARTSIZE`，完整保留 `99-custom`、`/etc/custom.conf` 与预置 AGH 核心 | 完整保留 |
 | 适用人群 | 不玩容器、追求干净轻量与更大可用空间的用户 | 需要 Docker 跑容器的用户 |
 
-> **关于产物文件的小说明**：两个 Release 中的 `sysupgrade.itb` 才是各自真正的系统本体；`*-initramfs-recovery.itb`（内存引导恢复镜像）和 `emmc-gpt.bin` / `emmc-preloader.bin` / `bl31-uboot.fip` 均取自同一次主编译产物、两版共用，仅用于临时引导、首次刷机或救砖，不影响刷入后的系统是否含 Docker。
+> **关于合并 Release 与文件名的小说明**：每次构建只发布 **1 个 Release**，里面包含上述两个带 `-lite` / `-docker` 后缀的系统本体（重命名仅为避免同名覆盖，不影响 LuCI / `sysupgrade` 识别升级，刷机时二选一即可）；Actions Artifacts 中仍保留两份原始命名的独立压缩包。而 `*-initramfs-recovery.itb`（内存引导恢复镜像）和 `emmc-gpt.bin` / `emmc-preloader.bin` / `bl31-uboot.fip` 取自同一次主编译产物、两版共用，因此在合并后的 Release 中只保留一份——它们仅用于临时引导、首次刷机或救砖，不影响刷入后的系统是否含 Docker。
 
 ## 📦 预装软件与功能
 
@@ -79,7 +80,8 @@ sha256sum -c SHA256SUMS.txt
 ### 2. 已是 OpenWrt / ImmortalWrt 系统 → 升级到本固件
 1. 在 LuCI「系统 → 备份/升级」上传对应版本的 `*-squashfs-sysupgrade.itb`，或 SSH 执行：
    ```bash
-   sysupgrade -v /tmp/immortalwrt-*-squashfs-sysupgrade.itb
+   # 精简版示例（含 Docker 版请换成 -squashfs-sysupgrade-docker.itb）：
+   sysupgrade -v /tmp/immortalwrt-mediatek-filogic-cmcc_rax3000m-squashfs-sysupgrade-lite.itb
    ```
 2. **从旧固件（尚未包含本仓库的保留配置保护）首次升级过来，请务必先做这一步**：否则首启脚本检测不到标记，会用 Secrets 覆盖你现有的 Wi-Fi 密码、root 密码和 PPPoE 账号。升级前 SSH 执行：
    ```bash
@@ -133,7 +135,7 @@ sha256sum -c SHA256SUMS.txt
 
 ```text
 ├── .github/workflows/
-│   ├── build-immortalwrt-rax3000m-emmc.yml  # 双版本主编译 + ImageBuilder 精简版 + Release 发布
+│   ├── build-immortalwrt-rax3000m-emmc.yml  # 双版本主编译 + ImageBuilder 精简版 + 单 Release 合并发布
 │   └── check-updates.yml                    # 定时检查上游更新并触发编译
 ├── files/etc/uci-defaults/99-custom         # 首启初始化、配置保留保护、apk 镜像源切换
 ├── patch/luci/                              # 内存显示、zram 关联、本地 APK 上传安装补丁

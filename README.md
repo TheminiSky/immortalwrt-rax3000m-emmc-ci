@@ -107,7 +107,7 @@ sha256sum -c SHA256SUMS.txt
 ## 🛠 构建与自动化说明
 
 ### 手动触发编译
-进入 **Actions → `Build ImmortalWrt CMCC RAX3000M eMMC (双版本)` → Run workflow**：
+进入 **Actions → `编译 ImmortalWrt CMCC RAX3000M eMMC（双版本）` → Run workflow**：
 
 | 参数 | 默认值 | 说明 |
 |---|---|---|

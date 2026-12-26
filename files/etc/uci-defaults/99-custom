@@ -79,18 +79,26 @@ fi
 # ===== 以下段为幂等优化，保留配置升级时也会安全执行 =====
 
 # ===== AdGuardHome 核心兼容 =====
-# 固件已预置核心到 /usr/bin/AdGuardHome/AdGuardHome（目录），与插件默认 binpath 一致，
-# 因此正常情况下本段不会触发；仅当用户额外安装独立 adguardhome 核心包（/usr/bin/AdGuardHome 为文件）时，
-# 自动把 binpath 指向该二进制并禁用核心包自带的 init，避免两套 init 抢 53/3000 端口。
-if [ -f /etc/config/AdGuardHome ] && [ -f /usr/bin/AdGuardHome ]; then
+# 固件已预置核心到 /usr/bin/AdGuardHome/AdGuardHome（目录），与插件默认 binpath 一致。
+# 若用户额外安装独立 adguardhome 核心包（/usr/bin/AdGuardHome 变为文件），自动把 binpath 指向它，
+# 并禁用独立包自带的 init（/etc/init.d/adguardhome），避免两套 init 抢 53/3000 端口；
+# 若之后卸载独立核心包、恢复为预置核心，而保留配置里仍残留指向文件的旧 binpath，则自动改回预置路径。
+AGH_PRESET_BIN='/usr/bin/AdGuardHome/AdGuardHome'
+AGH_STANDALONE_BIN='/usr/bin/AdGuardHome'
+if [ -f /etc/config/AdGuardHome ]; then
   current_bin="$(uci -q get AdGuardHome.AdGuardHome.binpath 2>/dev/null)"
-  if [ -z "$current_bin" ] || [ ! -f "$current_bin" ]; then
-    uci set AdGuardHome.AdGuardHome.binpath='/usr/bin/AdGuardHome'
+  if [ -f "$AGH_STANDALONE_BIN" ]; then
+    if [ "$current_bin" != "$AGH_STANDALONE_BIN" ]; then
+      uci set AdGuardHome.AdGuardHome.binpath="$AGH_STANDALONE_BIN"
+      uci commit AdGuardHome
+    fi
+    if [ -x /etc/init.d/adguardhome ]; then
+      /etc/init.d/adguardhome disable >/dev/null 2>&1
+      /etc/init.d/adguardhome stop >/dev/null 2>&1
+    fi
+  elif [ -f "$AGH_PRESET_BIN" ] && [ ! -f "$current_bin" ]; then
+    uci set AdGuardHome.AdGuardHome.binpath="$AGH_PRESET_BIN"
     uci commit AdGuardHome
-  fi
-  if [ -x /etc/init.d/adguardhome ]; then
-    /etc/init.d/adguardhome disable >/dev/null 2>&1
-    /etc/init.d/adguardhome stop >/dev/null 2>&1
   fi
 fi
 
@@ -98,7 +106,7 @@ fi
 # 25.12 源码分支的版本号为 25.12-SNAPSHOT，USTC 镜像仅同步正式版（releases/25.12.x），
 # 没有 releases/25.12-SNAPSHOT，会导致 apk update 与「软件包」页面 404；
 # mirrors.vsean.net/openwrt 完整同步 releases/25.12-SNAPSHOT，可正常安装软件包。
-# 只替换官方 ImmortalWrt 源，第三方源保持不变；如需恢复官方源反向替换即可。
+# 只替换官方 ImmortalWrt 源，第三方源保持不变；本段每次开机都会执行，手动改回官方源会在重启后被覆盖，如需长期恢复请注释本段或改此处的目标地址。
 if [ -f /etc/apk/repositories.d/distfeeds.list ]; then
   sed -e 's|https://downloads.immortalwrt.org|https://mirrors.vsean.net/openwrt|g' \
       -e 's|https://mirrors.ustc.edu.cn/immortalwrt|https://mirrors.vsean.net/openwrt|g' \

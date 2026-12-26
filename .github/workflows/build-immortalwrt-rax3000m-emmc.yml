@@ -302,6 +302,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
+          RUNNER_OS: ${{ runner.os }}
         run: |
           python3 - <<'PY'
           import json, os, re, subprocess
@@ -309,7 +310,8 @@ jobs:
           repo = os.environ["GITHUB_REPOSITORY"]
           cur_id = int(os.environ["GITHUB_RUN_ID"])
           branch = os.environ["BRANCH"]
-          prefixes = (f"ccache-Linux-{branch}-", f"toolchain-Linux-{branch}-")
+          os_name = os.environ["RUNNER_OS"]
+          prefixes = (f"ccache-{os_name}-{branch}-", f"toolchain-{os_name}-{branch}-")
 
           raw = subprocess.check_output(
               ["gh", "api", "--paginate", f"repos/{repo}/actions/caches?per_page=100"], text=True)
@@ -451,8 +453,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="$(date +'%Y%m%d-%H%M')"
-          NOW="$(date +'%Y-%m-%d %H:%M')"
+          # 单次取时间，保证 Release tag 与标题/备注时间完全一致
+          STAMP="$(date +'%Y%m%d-%H%M')"
+          TAG="rax3000m-emmc-$STAMP"
+          NOW="${STAMP:0:4}-${STAMP:4:2}-${STAMP:6:2} ${STAMP:9:2}:${STAMP:11:2}"
           LITE_ITB="$(find artifacts-lite -maxdepth 1 -name '*-sysupgrade.itb' | head -n1)"
           DOCKER_ITB="$(find artifacts-docker -maxdepth 1 -name '*-sysupgrade.itb' | head -n1)"
           [ -n "$LITE_ITB" ] && [ -n "$DOCKER_ITB" ] || { echo "!! 缺少精简版或含 Docker 版 sysupgrade 产物"; exit 1; }
@@ -530,7 +534,7 @@ jobs:
           \`\`\`
           EOF
 
-          gh release create "rax3000m-emmc-$TAG" "$OUT"/* \
+          gh release create "$TAG" "$OUT"/* \
             --title "RAX3000M eMMC 双版本固件（精简版 + 含 Docker）· $BRANCH · $NOW" \
             --notes-file notes.md \
             --target "$GITHUB_SHA"

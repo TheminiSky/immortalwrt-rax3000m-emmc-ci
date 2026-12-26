@@ -328,7 +328,9 @@ jobs:
           DEFAULT_PKGS="$(cd "$IB_DIR" && make -s info 2>/dev/null | sed -n 's/^[[:space:]]*Default Packages:[[:space:]]*//p' | tr ' ' '\n' | sed 's/=.*//' || true)"
           EXCLUDES=""
           for dp in $DEFAULT_PKGS; do
-            case "$dp" in kernel|base-files|libc|"") continue ;; esac
+            # libgcc 由所有二进制依赖自动装入；nftables 由 firewall4 依赖的 nftables-json 提供，均勿当冲突默认包排除
+            case "$dp" in kernel|base-files|libc|libgcc|"") continue ;; esac
+            if [ "$dp" = "nftables" ] && grep -qx 'nftables-json' lite-pkgs.txt; then continue; fi
             if ! grep -qxF "$dp" lite-pkgs.txt; then
               EXCLUDES="$EXCLUDES -$dp"
             fi

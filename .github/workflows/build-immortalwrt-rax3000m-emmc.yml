@@ -95,7 +95,7 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: openwrt/staging_dir
-          key: toolchain-${{ runner.os }}-${{ inputs.branch || 'openwrt-25.12' }}-v1
+          key: toolchain-${{ runner.os }}-${{ inputs.branch || 'openwrt-25.12' }}-${{ github.run_id }}
           restore-keys: |
             toolchain-${{ runner.os }}-${{ inputs.branch || 'openwrt-25.12' }}-
 

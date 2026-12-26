@@ -1,0 +1,148 @@
+# ImmortalWrt CMCC RAX3000M eMMC 云端固件（双版本）
+
+基于 **ImmortalWrt `openwrt-25.12`**（APK 包管理器）为 **中国移动 RAX3000M eMMC 版**（MediaTek MT7981 / Filogic 820，ARM64）定制的 GitHub Actions 云端编译仓库。一次构建同时发布 **无 Docker 精简版** 与 **含 Docker 版** 两套固件。
+
+## ✨ 版本对比
+
+| 对比项 | 无 Docker 精简版 (`-lite-`) | 含 Docker 版 (`-docker-`) |
+|---|---|---|
+| 打包方式 | ImageBuilder 基于本次编译产物重新组装 | 主编译直接产出 |
+| Docker 组件 | **完全不含**（`docker` / `dockerd` / `docker-compose` / `containerd` / `runc` / `luci-app-dockerman` 及其翻译均已剔除） | **内置完整 Docker 栈**（`docker` / `dockerd` / `luci-app-dockerman` 及中文包） |
+| 防火墙与网络 | `firewall4` + `nftables-json`、`dnsmasq-full`、`wpad-openssl`、PPPoE、IPv6 | 与精简版一致 |
+| 预装插件 | 与含 Docker 版完全一致（AGH、DDNSTO、Lucky、HomeProxy、DiskMan、Ttyd 等全部保留） | 与精简版完全一致 |
+| 自定义文件与 AGH 核心 | 显式传入 `FILES` 与 `ROOTFS_PARTSIZE`，完整保留 `99-custom`、`/etc/custom.conf` 与预置 AGH 核心 | 完整保留 |
+| 适用人群 | 不玩容器、追求干净轻量与更大可用空间的用户 | 需要 Docker 跑容器的用户 |
+
+> **关于产物文件的小说明**：两个 Release 中的 `sysupgrade.itb` 才是各自真正的系统本体；`*-initramfs-recovery.itb`（内存引导恢复镜像）和 `emmc-gpt.bin` / `emmc-preloader.bin` / `bl31-uboot.fip` 均取自同一次主编译产物、两版共用，仅用于临时引导、首次刷机或救砖，不影响刷入后的系统是否含 Docker。
+
+## 📦 预装软件与功能
+
+### 网络与硬件加速
+- **默认 LAN 地址**：`192.168.0.1`（非官方默认的 192.168.1.1）。
+- **中文化与时区**：`default-settings-chn`、LuCI 简体中文、防火墙/软件包管理器等核心界面中文包齐全。
+- **MT7981 硬件加速**：首次启动默认开启 `flow_offloading` + `flow_offloading_hw`（HFO）以及 5GHz Wi-Fi WED（`options mt7915e wed_enable=Y`）。
+- **实用基础组件**：`dnsmasq-full`（替代默认 dnsmasq）、`wpad-openssl`（完整 WPA3/企业级加密）、`automount` + `block-mount` + `kmod-usb3`（USB 存储自动挂载）、`zram-swap`、`autocore`、`luci` 主题 Argon（已内置，可在「系统 → 语言和界面」手动切换）。
+
+### 插件与扩展（按需开启）
+| 插件 | 包名 / 来源 | 说明 |
+|---|---|---|
+| AdGuardHome（社区 TK 版插件） | `luci-app-adguardhome-tk` + `luci-i18n-adguardhome-tk-zh-cn`（来自 [w9315273/luci-app-adguardhome](https://github.com/w9315273/luci-app-adguardhome)） | **已预置官方核心 `v1.0.3`**（linux/arm64，编译时经 SHA256 校验），路径 `/usr/bin/AdGuardHome/AdGuardHome`，与插件默认 `binpath` 一致，首启免下载核心 |
+| DDNSTO | `ddnsto` + `luci-app-ddnsto` + 中文包（官方专用源 `linkease/ddnsto-openwrt-package`） | 内网穿透 / 远程访问 |
+| Lucky | `lucky` + `luci-app-lucky` + 中文包（官方专用源 `gdy666/luci-app-lucky`） | 动态域名 / 端口转发 / 反向代理等 |
+| HomeProxy | `luci-app-homeproxy` + `luci-i18n-homeproxy-zh-cn`（官方 LuCI 源，内置 `sing-box` 与 `kmod-nft-tproxy`） | 透明代理客户端 |
+
+### 内置的常用 LuCI 应用（均含简体中文包）
+- `luci-theme-argon`：Argon 主题（官方包已内置配置页 `PROVIDES:=luci-app-argon-config`，搭配 `luci-i18n-argon-config-zh-cn`）。
+- `luci-app-attendedsysupgrade`：LuCI 在线升级。
+- `luci-app-autoreboot`：定时重启。
+- `luci-app-diskman`：磁盘分区 / 格式化 / SMART 管理（含 ntfs3、exfat、btrfs、lsblk、smartmontools 等依赖）。
+- `luci-app-filemanager`：网页文件管理器。
+- `luci-app-ttyd`：网页终端（浏览器直接终端到本机）。
+- `luci-app-upnp`：UPnP / NAT-PMP 端口自动映射（自动匹配 nftables 版 `miniupnpd`）。
+- 含 Docker 版额外带 `luci-app-dockerman`（Docker 管理界面）及中文包。
+
+### LuCI 界面补丁（`patch/luci/`）
+- 状态页内存占用扣除系统缓存（cached），显示真实已用内存，避免「内存爆满」假象。
+- 为 `zram` 配置补充 LuCI ucitrack 关联。
+- 软件包管理页支持直接上传并安装未签名的本地 `.apk` 包（便于安装第三方离线包）。
+- `rpcd` 与 LuCI RPC 超时上调至 60 秒，降低「软件包」页面刷新超时概率。
+
+## 🔐 Secrets 首启配置（可选，安全不落明文）
+
+在 GitHub 仓库 **Settings → Secrets and variables → Actions → Repository secrets** 中添加以下 Secret，编译时会自动写入固件 `/etc/custom.conf`（权限 `0600`），不会出现在公开源码里：
+
+| Secret 名称 | 作用 |
+|---|---|
+| `WIFI_SSID` | 2.4G Wi-Fi 名称（5G 自动命名为 `<WIFI_SSID>_5G`），WPA2-PSK，国家码 CN |
+| `WIFI_PASSWD` | Wi-Fi 密码 |
+| `ROOT_PASSWD` | 路由器后台 / SSH 的 `root` 密码 |
+| `PPPOE_USER` | 宽带 PPPoE 账号（同时把 WAN 协议设为 `pppoe`） |
+| `PPPOE_PASSWD` | 宽带 PPPoE 密码 |
+
+未设置的 Secret 会自动跳过，不写入任何占位符。
+
+### 首启脚本执行逻辑（`files/etc/uci-defaults/99-custom`）
+- **仅全新首次启动执行一次**（由标记文件 `/etc/custom-init.done` 控制）：应用上述 Wi-Fi / root 密码 / PPPoE 配置，并开启 HFO + WED 硬件加速。完成后你在后台修改的密码和开关不会再被覆盖。
+- **每次启动均幂等执行**：
+  - 将 `/etc/custom-init.done` 与 `/etc/custom.conf` 自动加入 `/etc/sysupgrade.conf` 保留列表；
+  - 修正 AdGuardHome 核心路径兼容逻辑（防止额外安装独立核心包导致两套 init 抢占端口）；
+  - 把官方 apk 源替换为国内镜像 `https://mirrors.vsean.net/openwrt`（官方完整同步 `25.12-SNAPSHOT`，避免 USTC 等仅同步正式版的镜像 404），并在开机 30 秒后后台预热 `apk update`。
+
+## 💾 刷机与升级指南
+
+### 1. 文件校验
+下载后建议在同目录校验文件完整性：
+```bash
+sha256sum -c SHA256SUMS.txt
+```
+
+### 2. 已是 OpenWrt / ImmortalWrt 系统 → 升级到本固件
+1. 在 LuCI「系统 → 备份/升级」上传对应版本的 `*-squashfs-sysupgrade.itb`，或 SSH 执行：
+   ```bash
+   sysupgrade -v /tmp/immortalwrt-*-squashfs-sysupgrade.itb
+   ```
+2. **从旧固件（尚未包含本仓库的保留配置保护）首次升级过来，请务必先做这一步**：否则首启脚本检测不到标记，会用 Secrets 覆盖你现有的 Wi-Fi 密码、root 密码和 PPPoE 账号。升级前 SSH 执行：
+   ```bash
+   touch /etc/custom-init.done
+   grep -qxF '/etc/custom-init.done' /etc/sysupgrade.conf || echo '/etc/custom-init.done' >> /etc/sysupgrade.conf
+   grep -qxF '/etc/custom.conf' /etc/sysupgrade.conf || echo '/etc/custom.conf' >> /etc/sysupgrade.conf
+   ```
+3. 之后 LuCI 勾选「保留配置」或运行 `sysupgrade`（**不要加 `-n`**，`-n` 表示不保留配置）。从本固件再升级到后续版本时，固件会自动维护上述文件，直接保留配置升级即可。
+
+> **注意**：保留配置升级只会保留配置文件，**不会带走你刷机后手动用 apk 在线安装的新软件包**。需要长期固定的软件包，请写入工作流包清单或构建时填入 `extra_packages` 参数。
+
+### 3. 救砖 / eMMC 首次写入相关文件
+- `*-initramfs-recovery.itb`：通过 TFTP / U-Boot 加载到内存运行的恢复系统（不写入闪存即可启动）。
+- `*-emmc-gpt.bin` / `*-emmc-preloader.bin` / `*-emmc-bl31-uboot.fip`：eMMC 分区表与引导链文件。
+- 不同底包（原厂 eMMC / 第三方刷机包）分区布局可能不同，首次刷入或重写分区表前请先确认对应机型的救砖教程并备份原厂分区信息，切勿盲目刷写 `gpt`。
+
+## ⚠️ 使用注意事项（避坑）
+1. **HomeProxy 与 AdGuardHome 的 DNS 共存**：两者都可能涉及 53 端口/DNS 重定向与透明代理规则。不要同时开启全局 DNS 劫持 + 透明代理 DNS 重定向，避免 DNS 死循环导致断网。推荐只让一处接管 DNS，另一处把上游 DNS 指向对方端口。
+2. **不要重复安装独立 `adguardhome` 核心包**：本固件核心已预置在 `/usr/bin/AdGuardHome/AdGuardHome`（目录结构）。若额外用 apk 安装官方 `adguardhome` 核心包，它使用的是 `/usr/bin/AdGuardHome`（文件路径），首启脚本已做防冲突处理，但建议直接用预置核心并在插件内升级即可。
+3. **Docker 空间与网桥冲突（含 Docker 版）**：默认 `rootfs` 为 `10240 MB`（10 GB，适配 64 GB eMMC，剩余空间未分配可用于自建分区或调整 `rootfs_size` 重新编译）。容器镜像较多时建议挂载外置硬盘到 `/opt` 等目录；Docker 默认网桥与 HomeProxy 透明代理同时运行时注意路由/转发规则。
+4. **分支选择说明**：工作流输入里虽然列了 `openwrt-24.10` / `openwrt-23.05` 选项，但当前包清单（如 `apk-openssl`、`luci-i18n-package-manager-zh-cn`）与精简版索引过滤逻辑均针对 **25.12 的 APK 包管理**调校，切换旧分支需自行同步修改包名与过滤逻辑。
+
+## 🛠 构建与自动化说明
+
+### 手动触发编译
+进入 **Actions → `Build ImmortalWrt CMCC RAX3000M eMMC (双版本)` → Run workflow**：
+
+| 参数 | 默认值 | 说明 |
+|---|---|---|
+| `branch` | `openwrt-25.12` | ImmortalWrt 源码分支（推荐保持默认） |
+| `rootfs_size` | `10240` | rootfs 分区大小（MB），写入 `ROOTFS_PARTSIZE` |
+| `extra_packages` | 空 | 额外追加的软件包（空格分隔，**同时加入两版**；如不需要精简版带 Docker，请勿在此填 docker） |
+
+### 上游自动更新（`check-updates.yml`）
+- 每周一 **02:00（北京时间，UTC 周日 18:00）** 自动检查 `immortalwrt/immortalwrt` 的 `openwrt-25.12` HEAD。
+- 与 `state/immortalwrt-head.txt` 记录的上次成功构建 HEAD 比对，有更新则自动触发双版本编译。
+- 主编译成功后通过 GitHub **Contents API** 直接回写状态文件（带最新 `sha` 校验与重试），避免本地 `git push` 因 main 有新提交产生 non-fast-forward 冲突。
+
+### 编译可靠性与缓存设计
+- **包清单强校验**：`make defconfig` 后逐一检查所有显式请求的 `CONFIG_PACKAGE_<pkg>=y` 是否仍在 `.config` 中，被静默丢弃立即报错退出并打印 Kconfig 块，绝不闷头编译几小时后才缺包。
+- **ccache 正确启用**：同时启用 `CONFIG_DEVEL=y` 与 `CONFIG_CCACHE=y`（缺 `DEVEL` 会导致 ccache 选项被 Kconfig 静默隐藏丢弃），同样做强校验；编译结束打印 `ccache -s` 命中率统计。
+- **缓存及时落盘**：工具链 `staging_dir`（按前缀恢复最新缓存、以 `run_id` 新 key 滚动保存）与 `openwrt/.ccache`（最大 3GB）在主编译完成后**立即用 `actions/cache/save` 保存**，即使后续精简版打包或发布失败也不会丢失数小时的编译缓存。
+- **精简版安全过滤**：ImageBuilder 包列表只取与真实编译产物索引 `Packages.manifest`（兼容 `Packages`）的交集，避免把 Kconfig 内部开关当包名传入导致 `Error 47: no such package`；自动排除与 `dnsmasq-full` / `wpad-openssl` 冲突的默认包，保留 `firewall4` 依赖的 `nftables-json`。
+- **第三方源治理（`scripts/diy.sh`）**：
+  - 引入 `ddnsto`、`lucky`、`kenzo`、`small` 四个源；清理 `kenzo`/`small` 中与官方源重复的 ddnsto/lucky 包链接，保证使用官方新版插件。
+  - 自动清理 `small` 源中残留的 `+boost-system` 依赖（Boost 1.90 起 Boost.System 已改为 header-only，原包被移除）。
+  - 官方源自带 Go 1.27（`golang1.27`），不覆盖官方 golang 目录，确保 `sing-box` 等 Go 包正常编译。
+  - 预置 AGH 核心使用 GitHub Release 直链下载并核对 `checksums.txt`，避开 API 匿名限流。
+
+## 📂 仓库目录结构
+
+```text
+├── .github/workflows/
+│   ├── build-immortalwrt-rax3000m-emmc.yml  # 双版本主编译 + ImageBuilder 精简版 + Release 发布
+│   └── check-updates.yml                    # 定时检查上游更新并触发编译
+├── files/etc/uci-defaults/99-custom         # 首启初始化、配置保留保护、apk 镜像源切换
+├── patch/luci/                              # 内存显示、zram 关联、本地 APK 上传安装补丁
+├── scripts/diy.sh                           # 第三方源、包冲突修复、预置 AGH 核心
+└── state/immortalwrt-head.txt               # 上次成功编译的上游 HEAD 记录
+```
+
+## 第三方项目致谢
+- [ImmortalWrt](https://github.com/immortalwrt/immortalwrt) · [OpenWrt](https://github.com/openwrt/openwrt)
+- [AdGuardHome](https://github.com/AdguardTeam/AdGuardHome) · [luci-app-adguardhome (w9315273)](https://github.com/w9315273/luci-app-adguardhome)
+- [ddnsto-openwrt-package](https://github.com/linkease/ddnsto-openwrt-package) · [luci-app-lucky](https://github.com/gdy666/luci-app-lucky) · [openwrt-packages (kenzok8)](https://github.com/kenzok8/openwrt-packages) · [small](https://github.com/kenzok8/small)
+- LuCI 补丁参考自 sbwml 的 LuCI 补丁集

@@ -402,13 +402,83 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="$(date +'%Y%m%d-%H%M')"
+          NOW="$(date +'%Y-%m-%d %H:%M')"
+          LITE_ITB="$(find artifacts-lite -maxdepth 1 -name '*-sysupgrade.itb' | head -n1)"
+          DOCKER_ITB="$(find artifacts-docker -maxdepth 1 -name '*-sysupgrade.itb' | head -n1)"
+          LITE_SHA="$(sha256sum "$LITE_ITB" | awk '{print $1}')"
+          DOCKER_SHA="$(sha256sum "$DOCKER_ITB" | awk '{print $1}')"
+          LITE_MB="$(awk -v b="$(stat -c%s "$LITE_ITB")" 'BEGIN{printf "%.1f", b/1048576}')"
+          DOCKER_MB="$(awk -v b="$(stat -c%s "$DOCKER_ITB")" 'BEGIN{printf "%.1f", b/1048576}')"
+          UP_SHORT="${BUILT_UPSTREAM_HEAD:0:12}"
+
+          cat > notes-lite.md <<EOF
+          > **无 Docker 精简版** · ImmortalWrt \`$BRANCH\` · rootfs \`${ROOTFS_SIZE}MB\`
+          >
+          > 基于仓库提交 \`${GITHUB_SHA:0:10}\` 构建；上游 ImmortalWrt HEAD：\`${UP_SHORT:-见构建日志}\` · $NOW (UTC)
+
+          ### 本版本说明
+          - 通过 ImageBuilder 重新组装，**不含 Docker 全家桶**（无 \`docker\` / \`dockerd\` / \`docker-compose\` / \`containerd\` / \`runc\` / \`dockerman\`），体积更轻量。
+          - 保留完整防火墙与网络功能：\`firewall4\` + \`nftables-json\`、\`dnsmasq-full\`、\`wpad-openssl\`、MT7981 硬件加速（HFO + 5GHz WED）。
+          - 与含 Docker 版一致内置：AdGuardHome（\`luci-app-adguardhome-tk\` + 预置核心）、DDNSTO、Lucky、Argon 主题、DiskMan / Ttyd / FileManager / HomeProxy / UPnP / Autoreboot / AttendedSysupgrade 及中文包。
+          - 精简版同样显式传入 \`FILES\` 与 \`ROOTFS_PARTSIZE\`，完整包含 \`99-custom\` 首启脚本、Secrets 配置与预置 AGH 核心。
+
+          ### 产物说明
+          | 文件 | 用途 |
+          |---|---|
+          | \`$(basename "$LITE_ITB")\` (${LITE_MB} MB) | **精简版系统本体**，用于 LuCI 固件升级或 \`sysupgrade\` |
+          | \`*-initramfs-recovery.itb\` | 内存引导恢复镜像（与含 Docker 版共用，仅作临时引导/救砖，不决定刷入后的系统） |
+          | \`*-emmc-gpt.bin\` / \`*-emmc-preloader.bin\` / \`*-emmc-bl31-uboot.fip\` | eMMC 分区表与引导文件（两版共用） |
+          | \`SHA256SUMS.txt\` | 全部附件 SHA256 校验值 |
+
+          ### 快速上手与刷机提示
+          - 默认 LAN 地址：\`http://192.168.0.1\`；若仓库配置了 Secrets（\`WIFI_SSID\` / \`WIFI_PASSWD\` / \`ROOT_PASSWD\` / \`PPPOE_USER\` / \`PPPOE_PASSWD\`），会在**全新首次启动**时自动应用。
+          - 已内置 Argon 主题，可在 LuCI「系统 → 语言和界面」切换；apk 源已自动指向国内镜像 \`mirrors.vsean.net/openwrt\`（适配 25.12-SNAPSHOT）。
+          - **保留配置升级**：首次从旧版固件保留配置升级前，建议先 SSH 执行：
+            \`\`\`sh
+            touch /etc/custom-init.done
+            grep -qxF '/etc/custom-init.done' /etc/sysupgrade.conf || echo '/etc/custom-init.done' >> /etc/sysupgrade.conf
+            grep -qxF '/etc/custom.conf' /etc/sysupgrade.conf || echo '/etc/custom.conf' >> /etc/sysupgrade.conf
+            \`\`\`
+            之后在 LuCI 勾选「保留配置」或使用 \`sysupgrade\`（**不要加 \`-n\`**）。之后固件会自动维护这两个标记文件，不再用 Secrets 覆盖你改过的密码/Wi-Fi/拨号。
+          - **DNS 共存提醒**：HomeProxy 与 AdGuardHome 不要同时对 53 端口做全局重定向（避免 DNS 死循环）；请勿重复安装独立 \`adguardhome\` 核心包（与预置路径冲突）。
+
+          **sysupgrade.itb SHA256**：\`${LITE_SHA}\`
+          EOF
+
+          cat > notes-docker.md <<EOF
+          > **含 Docker 版** · ImmortalWrt \`$BRANCH\` · rootfs \`${ROOTFS_SIZE}MB\`
+          >
+          > 基于仓库提交 \`${GITHUB_SHA:0:10}\` 构建；上游 ImmortalWrt HEAD：\`${UP_SHORT:-见构建日志}\` · $NOW (UTC)
+
+          ### 本版本说明
+          - 主编译直接产出的完整固件，**内置 Docker 全家桶**：\`docker\` / \`dockerd\` / \`luci-app-dockerman\`（含中文包）及完整依赖，开箱即用。
+          - 包含全部预装组件：AdGuardHome（\`luci-app-adguardhome-tk\` + 预置核心）、DDNSTO、Lucky、Argon 主题、DiskMan / Ttyd / FileManager / HomeProxy / UPnP / Autoreboot / AttendedSysupgrade 及中文包。
+          - 完整防火墙（\`firewall4\` + \`nftables-json\`）与 MT7981 硬件加速（HFO + 5GHz WED）默认就绪。
+
+          ### 产物说明
+          | 文件 | 用途 |
+          |---|---|
+          | \`$(basename "$DOCKER_ITB")\` (${DOCKER_MB} MB) | **含 Docker 版系统本体**，用于 LuCI 固件升级或 \`sysupgrade\` |
+          | \`*-initramfs-recovery.itb\` | 内存引导恢复镜像（救砖/首次刷机临时引导用） |
+          | \`*-emmc-gpt.bin\` / \`*-emmc-preloader.bin\` / \`*-emmc-bl31-uboot.fip\` | eMMC 分区表与引导文件 |
+          | \`SHA256SUMS.txt\` | 全部附件 SHA256 校验值 |
+
+          ### 快速上手与刷机提示
+          - 默认 LAN 地址：\`http://192.168.0.1\`；Secrets（\`WIFI_SSID\` / \`WIFI_PASSWD\` / \`ROOT_PASSWD\` / \`PPPOE_USER\` / \`PPPOE_PASSWD\`）仅在**全新首次启动**应用。
+          - **保留配置升级**：首次从旧固件升级前建议先执行 \`touch /etc/custom-init.done\` 并将 \`/etc/custom-init.done\`、\`/etc/custom.conf\` 追加进 \`/etc/sysupgrade.conf\`，随后 LuCI 勾选保留配置或运行 \`sysupgrade\`（不加 \`-n\`）。之后固件自动维护，不会覆盖新密码与网络配置。
+          - **Docker 提示**：容器镜像与数据默认写入 overlay（当前 rootfs ${ROOTFS_SIZE}MB），大量镜像建议挂载外置存储；Docker 网桥与 HomeProxy 透明代理/UPnP 同时开启时注意端口与转发规则冲突。
+          - **DNS 共存提醒**：HomeProxy 与 AdGuardHome 避免同时对 53 端口做全局重定向；请勿重复安装独立 \`adguardhome\` 核心包。
+
+          **sysupgrade.itb SHA256**：\`${DOCKER_SHA}\`
+          EOF
+
           gh release create "rax3000m-emmc-lite-$TAG" artifacts-lite/* \
-            --title "无 Docker 精简版 · $BRANCH · $(date +'%Y-%m-%d %H:%M')" \
-            --notes "源码分支：$BRANCH / rootfs：${ROOTFS_SIZE}MB / 类型：无 Docker 精简版。产物含 sysupgrade.itb、eMMC 首次刷机文件与 SHA256SUMS.txt。" \
+            --title "无 Docker 精简版 · $BRANCH · $NOW" \
+            --notes-file notes-lite.md \
             --target "$GITHUB_SHA"
           gh release create "rax3000m-emmc-docker-$TAG" artifacts-docker/* \
-            --title "含 Docker 版 · $BRANCH · $(date +'%Y-%m-%d %H:%M')" \
-            --notes "源码分支：$BRANCH / rootfs：${ROOTFS_SIZE}MB / 类型：含 Docker 版。产物含 sysupgrade.itb、eMMC 首次刷机文件与 SHA256SUMS.txt。" \
+            --title "含 Docker 版 · $BRANCH · $NOW" \
+            --notes-file notes-docker.md \
             --target "$GITHUB_SHA"
           gh release list --limit 4
 

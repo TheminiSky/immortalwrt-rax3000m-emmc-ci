@@ -38,7 +38,7 @@
 - `luci-app-autoreboot`：定时重启。
 - `luci-app-diskman`：磁盘分区 / 格式化 / SMART 管理（含 ntfs3、exfat、btrfs、lsblk、smartmontools 等依赖）。
 - `luci-app-filemanager`：网页文件管理器。
-- `luci-app-ttyd`：网页终端（浏览器直接终端到本机）。
+- `luci-app-ttyd`：网页终端（浏览器直接登录到本机）。
 - `luci-app-upnp`：UPnP / NAT-PMP 端口自动映射（自动匹配 nftables 版 `miniupnpd`）。
 - 含 Docker 版额外带 `luci-app-dockerman`（Docker 管理界面）及中文包。
 

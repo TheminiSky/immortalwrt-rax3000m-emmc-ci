@@ -2,7 +2,7 @@
 # 默认每周一 02:00（北京时间，UTC 周日 18:00）检查一次
 # 仅监控 openwrt-25.12 分支；状态文件 state/immortalwrt-head.txt 由主编译成功后写入
 
-name: Check ImmortalWrt upstream updates
+name: 检查 ImmortalWrt 上游更新
 
 on:
   schedule:
@@ -17,12 +17,12 @@ jobs:
   check:
     runs-on: ubuntu-24.04
     steps:
-      - name: Checkout
+      - name: 检出仓库代码
         run: |
           # 直接用 git clone 自动匹配服务端对象格式（SHA-256），避免 actions/checkout 的 SHA-1 冲突
           git clone --depth=1 "https://github.com/${{ github.repository }}.git" .
 
-      - name: Check upstream commit
+      - name: 检查上游 HEAD 并按需触发编译
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

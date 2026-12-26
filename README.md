@@ -123,7 +123,7 @@ sha256sum -c SHA256SUMS.txt
 ### 编译可靠性与缓存设计
 - **包清单强校验**：`make defconfig` 后逐一检查所有显式请求的 `CONFIG_PACKAGE_<pkg>=y` 是否仍在 `.config` 中，被静默丢弃立即报错退出并打印 Kconfig 块，绝不闷头编译几小时后才缺包。
 - **ccache 正确启用**：同时启用 `CONFIG_DEVEL=y` 与 `CONFIG_CCACHE=y`（缺 `DEVEL` 会导致 ccache 选项被 Kconfig 静默隐藏丢弃），同样做强校验；编译结束打印 `ccache -s` 命中率统计。
-- **缓存及时落盘**：工具链 `staging_dir`（按前缀恢复最新缓存、以 `run_id` 新 key 滚动保存）与 `openwrt/.ccache`（最大 3GB）在主编译完成后**立即用 `actions/cache/save` 保存**，即使后续精简版打包或发布失败也不会丢失数小时的编译缓存。
+- **缓存及时落盘与自动清理**：工具链 `staging_dir`（按前缀恢复最新缓存、以 `run_id` 新 key 滚动保存）与 `openwrt/.ccache`（上限 6GB）在主编译完成后**立即用 `actions/cache/save` 保存**，即使后续精简版打包或发布失败也不会丢失数小时的编译缓存；两类新缓存都确认落盘后，自动删除同分支更早的 `ccache-*` / `toolchain-*` 缓存条目，把仓库缓存总量控制在安全范围内（若本轮缓存未保存成功则跳过清理，避免误删最后的可用缓存）。
 - **精简版安全过滤**：ImageBuilder 包列表只取与真实编译产物索引 `Packages.manifest`（兼容 `Packages`）的交集，避免把 Kconfig 内部开关当包名传入导致 `Error 47: no such package`；自动排除与 `dnsmasq-full` / `wpad-openssl` 冲突的默认包，保留 `firewall4` 依赖的 `nftables-json`。
 - **第三方源治理（`scripts/diy.sh`）**：
   - 引入 `ddnsto`、`lucky`、`kenzo`、`small` 四个源；清理 `kenzo`/`small` 中与官方源重复的 ddnsto/lucky 包链接，保证使用官方新版插件。

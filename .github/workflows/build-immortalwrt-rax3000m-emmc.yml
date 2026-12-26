@@ -162,6 +162,7 @@ jobs:
             'CONFIG_PACKAGE_block-mount=y' \
             'CONFIG_PACKAGE_ca-bundle=y' \
             'CONFIG_PACKAGE_coreutils-sort=y' \
+            'CONFIG_PACKAGE_curl=y' \
             'CONFIG_PACKAGE_ddnsto=y' \
             'CONFIG_PACKAGE_default-settings-chn=y' \
             'CONFIG_PACKAGE_dnsmasq-full=y' \
@@ -230,6 +231,7 @@ jobs:
             'CONFIG_PACKAGE_uclient-fetch=y' \
             'CONFIG_PACKAGE_urandom-seed=y' \
             'CONFIG_PACKAGE_urngd=y' \
+            'CONFIG_PACKAGE_wget-ssl=y' \
             'CONFIG_PACKAGE_wpad-openssl=y' \
             'CONFIG_PACKAGE_xz-utils=y' \
             'CONFIG_PACKAGE_zram-swap=y' \

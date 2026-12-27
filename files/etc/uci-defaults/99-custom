@@ -125,14 +125,25 @@ if [ -f /etc/config/AdGuardHome ]; then
   fi
 fi
 
-# ===== 硬件看门狗保活（自动崩溃重启）=====
-# MT7981 内核已编入 CONFIG_MEDIATEK_WATCHDOG 且 RAX3000M DTS 已启用 watchdog；
-# 由 busybox watchdog 定期喂 /dev/watchdog，若系统死机或喂狗进程异常退出超时则硬件自动重启。
-if [ -f /etc/init.d/watchdog ]; then
-  chmod +x /etc/init.d/watchdog
-  /etc/init.d/watchdog enable >/dev/null 2>&1
-  /etc/init.d/watchdog start >/dev/null 2>&1
-fi
+# ===== 硬件看门狗调优（使用 procd 原生喂狗，不额外起进程）=====
+# MT7981 硬件看门狗最大超时 31s，PID 1 procd 启动时已自动打开 /dev/watchdog 并每 5s 喂狗，
+# 因此不能再起 busybox watchdog 争抢同一个设备。这里只做抗误触发调优：
+#   1) 超时设为驱动上限 31s、保持 5s 高频喂狗，给 Docker 临时内存/IO 抖动留足恢复窗口；
+#   2) 关闭 pretimeout panic（默认 15s 无喂狗即 panic 重启，容易误伤短暂卡顿）；
+#   3) 开启 magicclose，/etc/watchdog.disabled 存在时允许一键安全关闭看门狗。
+# 延迟 15s 等待 ubusd 就绪后执行，每次开机幂等。
+nohup sh -c '
+  sleep 15
+  if [ -f /etc/watchdog.disabled ]; then
+    ubus -q call system watchdog "{\"magicclose\":true,\"stop\":true}" >/dev/null 2>&1
+    logger -t watchdog-tune "已按 /etc/watchdog.disabled 关闭硬件看门狗"
+  else
+    ubus -q call system watchdog "{\"timeout\":31,\"frequency\":5,\"magicclose\":true}" >/dev/null 2>&1
+    for p in /sys/class/watchdog/watchdog*/pretimeout; do
+      [ -w "$p" ] && echo 0 > "$p" 2>/dev/null
+    done
+  fi
+' >/dev/null 2>&1 &
 
 # ===== apk 软件源切换为国内镜像（vsean，ImmortalWrt 官方镜像）并预热索引 =====
 # 25.12 源码分支的版本号为 25.12-SNAPSHOT，USTC 镜像仅同步正式版（releases/25.12.x），

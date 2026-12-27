@@ -74,7 +74,7 @@ sed -i 's/20) \* 1000/60) \* 1000/g' feeds/luci/modules/luci-base/htdocs/luci-st
 
 # ===== 预置 AdGuardHome 核心二进制（ARM64，免首次联网下载）=====
 # 放到 luci-app-adguardhome-tk 的默认 binpath：/usr/bin/AdGuardHome/AdGuardHome
-# 版本可通过 AGH_VERSION 覆盖；下载或校验失败不阻断编译，插件仍可在线更新核心。
+# 版本可通过 AGH_VERSION 覆盖；下载或校验失败将终止编译，确保固件内置核心完整。
 # 注意：直接下载 GitHub 公开 Release 文件（不走 api.github.com，避免 Actions 共享 IP 匿名 API 403 限流）。
 # 已在固件内置核心，编译时不要再在 extra_packages 里添加 adguardhome 核心包（路径会冲突）。
 AGH_VERSION="${AGH_VERSION:-v1.0.3}"
@@ -98,4 +98,4 @@ echo "==> 预置 AdGuardHome 核心：$AGH_VERSION ($AGH_ARCH)"
   [ -s "$tmp/AdGuardHome" ]
   install -m 0755 "$tmp/AdGuardHome" "$AGH_BIN"
   echo "==> 核心已预置：$AGH_BIN ($(du -h "$AGH_BIN" | cut -f1))"
-) || echo "!! AdGuardHome 核心预置失败（不影响编译，插件可在线下载核心）"
+) || { echo "!! AdGuardHome 核心预置失败，终止编译（请检查网络、AGH_VERSION 或 checksums.txt）"; exit 1; }

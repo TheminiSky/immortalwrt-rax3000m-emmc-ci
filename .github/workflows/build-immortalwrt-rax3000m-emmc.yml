@@ -179,6 +179,7 @@ jobs:
             'CONFIG_PACKAGE_gawk=y' \
             'CONFIG_PACKAGE_grep=y' \
             'CONFIG_PACKAGE_kmod-crypto-hw-safexcel=y' \
+            'CONFIG_PACKAGE_kmod-fs-f2fs=y' \
             'CONFIG_PACKAGE_kmod-gpio-button-hotplug=y' \
             'CONFIG_PACKAGE_kmod-leds-gpio=y' \
             'CONFIG_PACKAGE_kmod-mt7915e=y' \

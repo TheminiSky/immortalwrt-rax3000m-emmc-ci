@@ -24,6 +24,10 @@ fi
 if ! grep -qxF '/etc/custom.conf' /etc/sysupgrade.conf 2>/dev/null; then
   echo '/etc/custom.conf' >> /etc/sysupgrade.conf
 fi
+# 用户可通过 touch /etc/watchdog.disabled 一键关闭硬件看门狗，加入保留列表避免升级后失效
+if ! grep -qxF '/etc/watchdog.disabled' /etc/sysupgrade.conf 2>/dev/null; then
+  echo '/etc/watchdog.disabled' >> /etc/sysupgrade.conf
+fi
 
 if [ ! -f /etc/custom-init.done ]; then
   # ===== 首次全新启动才执行的初始化 =====

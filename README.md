@@ -24,7 +24,7 @@
 - **MT7981 硬件加速**：首次启动默认开启 `flow_offloading` + `flow_offloading_hw`（HFO）以及 5GHz Wi-Fi WED（`options mt7915e wed_enable=Y`）。 首次启动同时无条件将 Wi-Fi 国家码设为 `CN`，并默认启用内置 Argon 主题（均可在后台再改）。
 - **实用基础组件**：`dnsmasq-full`（替代默认 dnsmasq）、`wpad-openssl`（完整 WPA3/企业级加密）、`automount` + `block-mount` + `kmod-usb3` + `mkf2fs` + `f2fsck` + `kmod-fs-f2fs`（USB 存储自动挂载与 F2FS 格式化/检查/挂载）、`zram-swap`、`autocore`、`luci` 主题 Argon（已内置，可在「系统 → 语言和界面」手动切换）。
 - **下载/获取命令**：内置 `curl`（OpenSSL 后端，支持 HTTPS）与 GNU `wget-ssl`（替代优先级 400，自动接管 `/usr/bin/wget`），并保留轻量 `uclient-fetch`（`/bin/uclient-fetch`）；配合 `ca-bundle` 可直接跑 `curl`、`wget` 下载脚本或文件。
-- **网络与可靠性增强**：内置 `kmod-tcp-bbr`（自动开启 BBR 拥塞控制）、首启开启双核 `packet_steering`、`sysctl` 轻调优（`files/etc/sysctl.d/99-rax3000m.conf`）、zram 改用 `zstd` 压缩；并启用 **MT7981 硬件看门狗**（busybox `watchdog` + procd 自拉起，系统死机或喂狗异常超时后硬件自动重启）。
+- **网络与可靠性增强**：内置 `kmod-tcp-bbr`（自动开启 BBR 拥塞控制）、首启开启双核 `packet_steering`、`sysctl` 轻调优（`files/etc/sysctl.d/99-rax3000m.conf`）、zram 改用 `zstd` 压缩；并启用 **MT7981 硬件看门狗**（由 PID 1 `procd` 原生喂狗，不额外起进程：超时设为硬件上限 31s、保持 5s 高频喂狗并关闭 15s pretimeout panic，避免 Docker 瞬时内存/IO 抖动误触发重启；`touch /etc/watchdog.disabled` 后重启可一键关闭）。
 
 ### 插件与扩展（按需开启）
 | 插件 | 包名 / 来源 | 说明 |

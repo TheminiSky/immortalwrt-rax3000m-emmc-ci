@@ -88,6 +88,9 @@ jobs:
           cd openwrt
           # 记录本次实际编译所用的上游 HEAD，避免把编译期间新增的提交误记为已构建
           echo "BUILT_UPSTREAM_HEAD=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          # 固定内核构建时间戳为上游 HEAD 的提交时间（SOURCE_DATE_EPOCH），
+          # 避免每次编译生成变化的 UTS_VERSION 导致内核/kmod 对象 ccache 必然 miss，并提升可复现性
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 

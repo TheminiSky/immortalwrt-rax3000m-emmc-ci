@@ -158,7 +158,6 @@ jobs:
             'CONFIG_CCACHE=y' \
             "CONFIG_CCACHE_DIR=\"$PWD/.ccache\"" \
             'CONFIG_IB=y' \
-            'CONFIG_BUSYBOX_CONFIG_WATCHDOG=y' \
             > .config
           printf '%s\n' \
             'CONFIG_PACKAGE_apk-openssl=y' \
@@ -255,7 +254,6 @@ jobs:
           # CONFIG_CCACHE 的菜单可见性依赖 CONFIG_DEVEL，若未生效 Kconfig 会静默丢弃，必须强校验
           grep -q '^CONFIG_DEVEL=y$' .config || { echo "!! CONFIG_DEVEL 未启用，终止（避免 ccache 被静默丢弃）"; exit 1; }
           grep -q '^CONFIG_CCACHE=y$' .config || { echo "!! CONFIG_CCACHE 未启用，终止"; exit 1; }
-          grep -q '^CONFIG_BUSYBOX_CONFIG_WATCHDOG=y$' .config || { echo "!! busybox watchdog 未启用，终止"; exit 1; }
           # 严格校验：显式指定的包若有任何一个被 defconfig 因依赖不满足而丢弃，立即失败止损（避免数小时后产出缺包固件）
           MISSING_PKGS=""
           while IFS= read -r p; do

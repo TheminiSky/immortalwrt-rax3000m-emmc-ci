@@ -1,0 +1,18 @@
+#!/bin/sh /etc/rc.common
+# 硬件看门狗保活：busybox watchdog 定期喂 /dev/watchdog，
+# 系统死机或喂狗进程异常超过超时后由 MT7981 硬件看门狗自动重启。
+START=99
+USE_PROCD=1
+
+start_service() {
+  [ -c /dev/watchdog ] || {
+    logger -t watchdog -p daemon.notice "/dev/watchdog 不存在，跳过硬件看门狗"
+    return 0
+  }
+  procd_open_instance
+  procd_set_param command watchdog -T 30 -t 10 -F /dev/watchdog
+  procd_set_param respawn 3600 5 0
+  procd_set_param stdout 0
+  procd_set_param stderr 0
+  procd_close_instance
+}

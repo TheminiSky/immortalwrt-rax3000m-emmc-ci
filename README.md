@@ -22,7 +22,7 @@
 - **默认 LAN 地址**：`192.168.0.1`（非官方默认的 192.168.1.1）。
 - **中文化与时区**：`default-settings-chn`、LuCI 简体中文、防火墙/软件包管理器等核心界面中文包齐全。
 - **MT7981 硬件加速**：首次启动默认开启 `flow_offloading` + `flow_offloading_hw`（HFO）以及 5GHz Wi-Fi WED（`options mt7915e wed_enable=Y`）。
-- **实用基础组件**：`dnsmasq-full`（替代默认 dnsmasq）、`wpad-openssl`（完整 WPA3/企业级加密）、`automount` + `block-mount` + `kmod-usb3`（USB 存储自动挂载）、`zram-swap`、`autocore`、`luci` 主题 Argon（已内置，可在「系统 → 语言和界面」手动切换）。
+- **实用基础组件**：`dnsmasq-full`（替代默认 dnsmasq）、`wpad-openssl`（完整 WPA3/企业级加密）、`automount` + `block-mount` + `kmod-usb3` + `mkf2fs` + `f2fsck` + `kmod-fs-f2fs`（USB 存储自动挂载与 F2FS 格式化/检查/挂载）、`zram-swap`、`autocore`、`luci` 主题 Argon（已内置，可在「系统 → 语言和界面」手动切换）。
 - **下载/获取命令**：内置 `curl`（OpenSSL 后端，支持 HTTPS）与 GNU `wget-ssl`（替代优先级 400，自动接管 `/usr/bin/wget`），并保留轻量 `uclient-fetch`（`/bin/uclient-fetch`）；配合 `ca-bundle` 可直接跑 `curl`、`wget` 下载脚本或文件。
 
 ### 插件与扩展（按需开启）

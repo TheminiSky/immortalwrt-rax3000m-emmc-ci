@@ -124,7 +124,7 @@ jobs:
               [ -f "$f" ] || continue
               echo "==> 应用 LuCI 补丁：$(basename "$f")"
               patch -p1 --no-backup-if-mismatch -i "$GITHUB_WORKSPACE/$f" -d openwrt/feeds/luci || \
-                echo "!! 补丁 $f 应用失败，跳过（不影响编译）"
+                { echo "!! 补丁 $f 应用失败，终止编译（请检查上游 LuCI 是否变更）"; exit 1; }
             done
           fi
 

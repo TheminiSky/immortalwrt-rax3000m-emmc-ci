@@ -144,7 +144,7 @@ jobs:
             echo "==> 已导入自定义文件："
             find openwrt/files -type f
           fi
-          python3 -c 'import os,shlex; ks=["WIFI_SSID","WIFI_PASSWD","ROOT_PASSWD","PPPOE_USER","PPPOE_PASSWD"]; ls=[k+"="+shlex.quote(os.environ.get(k,"")) for k in ks if os.environ.get(k)]; os.makedirs("openwrt/files/etc",exist_ok=True); p="openwrt/files/etc/custom.conf"; (open(p,"w").write("\n".join(ls)+"\n"), os.chmod(p,0o600)) if ls else None; print("==> 已生成 /etc/custom.conf（来自 Secrets）" if ls else "==> 未设置 Secrets，跳过 /etc/custom.conf")'
+          python3 "$GITHUB_WORKSPACE/scripts/gen-custom-conf.py" openwrt/files/etc/custom.conf
 
       - name: 生成 RAX3000M 编译配置并强校验
         run: |

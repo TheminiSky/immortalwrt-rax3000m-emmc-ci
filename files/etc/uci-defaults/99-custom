@@ -61,6 +61,29 @@ if [ ! -f /etc/custom-init.done ]; then
   fi
 fi
 
+  # ===== 基础体验优化（仅首次初始化，后续尊重你在后台的修改）=====
+  # 无条件将 Wi-Fi 国家码设为 CN（即使未配置 Secrets，也保证信道与发射功率合规）
+  if [ -f /etc/config/wireless ]; then
+    uci -q set wireless.radio0.country='CN'
+    uci -q set wireless.radio1.country='CN'
+    uci -q commit wireless
+  fi
+  # 默认启用已内置的 Argon 主题
+  if [ -f /etc/config/luci ]; then
+    uci -q set luci.main.mediaurlbase='/luci-static/argon'
+    uci -q commit luci
+  fi
+  # 开启软件报文引导，双核分摊 PPPoE / Docker / 未卸载流量
+  if [ -f /etc/config/network ]; then
+    uci -q set network.@globals[0].packet_steering='1'
+    uci -q commit network
+  fi
+  # zram 改用 zstd 压缩（内核已编入 CONFIG_ZSTD_COMPRESS），同等内存下可换出更多数据
+  if [ -f /etc/config/system ]; then
+    uci -q set system.@system[0].zram_comp_algo='zstd'
+    uci -q commit system
+  fi
+
   # ===== 默认开启 MT7981 硬件加速（HFO + 5GHz WED），仅首次设置，后续尊重你的开关 =====
   if [ -f /etc/config/firewall ]; then
     uci -q set firewall.@defaults[0].flow_offloading='1'
@@ -100,6 +123,15 @@ if [ -f /etc/config/AdGuardHome ]; then
     uci set AdGuardHome.AdGuardHome.binpath="$AGH_PRESET_BIN"
     uci commit AdGuardHome
   fi
+fi
+
+# ===== 硬件看门狗保活（自动崩溃重启）=====
+# MT7981 内核已编入 CONFIG_MEDIATEK_WATCHDOG 且 RAX3000M DTS 已启用 watchdog；
+# 由 busybox watchdog 定期喂 /dev/watchdog，若系统死机或喂狗进程异常退出超时则硬件自动重启。
+if [ -f /etc/init.d/watchdog ]; then
+  chmod +x /etc/init.d/watchdog
+  /etc/init.d/watchdog enable >/dev/null 2>&1
+  /etc/init.d/watchdog start >/dev/null 2>&1
 fi
 
 # ===== apk 软件源切换为国内镜像（vsean，ImmortalWrt 官方镜像）并预热索引 =====

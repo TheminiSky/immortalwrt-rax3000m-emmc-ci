@@ -52,6 +52,8 @@ jobs:
       EXTRA_PACKAGES: ${{ inputs.extra_packages || '' }}
       CCACHE_DIR: ${{ github.workspace }}/openwrt/.ccache
       CCACHE_MAXSIZE: 6G
+      # 按编译器内容而非 mtime 校验，避免刷新 staging_dir 时间戳导致全量 ccache 失效
+      CCACHE_COMPILERCHECK: content
       # 首次启动自定义配置（在仓库 Settings → Secrets 中设置，未设置则跳过）
       WIFI_SSID: ${{ secrets.WIFI_SSID }}
       WIFI_PASSWD: ${{ secrets.WIFI_PASSWD }}

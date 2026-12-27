@@ -1,0 +1,87 @@
+#!/bin/sh /etc/rc.common
+# 每次开机执行的幂等优化服务（由 99-custom 在首次启动/保留配置升级时启用）
+# 注意：/etc/uci-defaults/99-custom 仅执行一次，不能承载需要每次开机生效的逻辑。
+START=99
+
+start() {
+  # ===== 保留配置列表维护 =====
+  [ -f /etc/sysupgrade.conf ] || touch /etc/sysupgrade.conf
+  for f in /etc/custom-init.done /etc/custom.conf /etc/watchdog.disabled; do
+    grep -qxF "$f" /etc/sysupgrade.conf 2>/dev/null || echo "$f" >> /etc/sysupgrade.conf
+  done
+
+  # ===== AdGuardHome 核心兼容 =====
+  # 固件已预置核心到 /usr/bin/AdGuardHome/AdGuardHome（目录），与插件默认 binpath 一致。
+  # 若用户额外安装独立 adguardhome 核心包（/usr/bin/AdGuardHome 变为文件），自动把 binpath 指向它，
+  # 并禁用独立包自带的 init（/etc/init.d/adguardhome），避免两套 init 抢 53/3000 端口；
+  # 若之后卸载独立核心包、恢复为预置核心，而保留配置里仍残留指向文件的旧 binpath，则自动改回预置路径。
+  AGH_PRESET_BIN='/usr/bin/AdGuardHome/AdGuardHome'
+  AGH_STANDALONE_BIN='/usr/bin/AdGuardHome'
+  if [ -f /etc/config/AdGuardHome ]; then
+    current_bin="$(uci -q get AdGuardHome.AdGuardHome.binpath 2>/dev/null)"
+    if [ -f "$AGH_STANDALONE_BIN" ]; then
+      if [ "$current_bin" != "$AGH_STANDALONE_BIN" ]; then
+        uci set AdGuardHome.AdGuardHome.binpath="$AGH_STANDALONE_BIN"
+        uci commit AdGuardHome
+      fi
+      if [ -x /etc/init.d/adguardhome ]; then
+        /etc/init.d/adguardhome disable >/dev/null 2>&1
+        /etc/init.d/adguardhome stop >/dev/null 2>&1
+      fi
+    elif [ -f "$AGH_PRESET_BIN" ] && [ ! -f "$current_bin" ]; then
+      uci set AdGuardHome.AdGuardHome.binpath="$AGH_PRESET_BIN"
+      uci commit AdGuardHome
+    fi
+  fi
+
+  # ===== 硬件看门狗调优（使用 procd 原生喂狗，不额外起进程）=====
+  # MT7981 硬件看门狗最大超时 31s，PID 1 procd 启动时已自动打开 /dev/watchdog 并每 5s 喂狗，
+  # 因此不能再起 busybox watchdog 争抢同一个设备。这里只做抗误触发调优：
+  #   1) 超时设为驱动上限 31s、保持 5s 高频喂狗，给 Docker 临时内存/IO 抖动留足恢复窗口；
+  #   2) 关闭 pretimeout panic（默认 15s 无喂狗即 panic 重启，容易误伤短暂卡顿）；
+  #   3) 开启 magicclose，/etc/watchdog.disabled 存在时允许一键安全关闭看门狗。
+  # 每次开机延迟 15s 等待 ubusd 就绪后执行。
+  nohup sh -c '
+    sleep 15
+    if [ -f /etc/watchdog.disabled ]; then
+      ubus -q call system watchdog "{\"magicclose\":true,\"stop\":true}" >/dev/null 2>&1
+      logger -t watchdog-tune "已按 /etc/watchdog.disabled 关闭硬件看门狗"
+    else
+      ubus -q call system watchdog "{\"timeout\":31,\"frequency\":5,\"magicclose\":true}" >/dev/null 2>&1
+      for p in /sys/class/watchdog/watchdog*/pretimeout; do
+        [ -w "$p" ] && echo 0 > "$p" 2>/dev/null
+      done
+    fi
+  ' >/dev/null 2>&1 &
+
+  # ===== apk 软件源切换为国内镜像（vsean，ImmortalWrt 官方镜像）并预热索引 =====
+  # 25.12 源码分支的版本号为 25.12-SNAPSHOT，USTC 镜像仅同步正式版（releases/25.12.x），
+  # 没有 releases/25.12-SNAPSHOT，会导致 apk update 与「软件包」页面 404；
+  # mirrors.vsean.net/openwrt 完整同步 releases/25.12-SNAPSHOT，可正常安装软件包。
+  # distfeeds.list 位于只读 squashfs，每次重启都会还原，因此必须每次开机重新替换。
+  if [ -f /etc/apk/repositories.d/distfeeds.list ]; then
+    sed -e 's|https://downloads.immortalwrt.org|https://mirrors.vsean.net/openwrt|g' \
+        -e 's|https://mirrors.ustc.edu.cn/immortalwrt|https://mirrors.vsean.net/openwrt|g' \
+        /etc/apk/repositories.d/distfeeds.list > /tmp/distfeeds.list.new && \
+      mv /tmp/distfeeds.list.new /etc/apk/repositories.d/distfeeds.list
+  fi
+  # 开机 30 秒后后台预热 apk 索引，避免首次打开「软件包」页面长时间等待；不需要可注释掉
+  nohup sh -c 'sleep 30; apk update >/dev/null 2>&1' >/dev/null 2>&1 &
+
+  # ===== conntrack sysctl 补设 =====
+  # /etc/init.d/sysctl (START=11) 执行时 nf_conntrack 内核模块尚未加载（firewall4/dockerd START=99 才加载），
+  # 且 sysctl -e 会静默忽略不存在的键，导致 99-rax3000m.conf 中两条 conntrack 参数不生效。
+  # 这里等待 /proc/sys/net/netfilter/nf_conntrack_max 出现后补设（最多等 30 秒）。
+  nohup sh -c '
+    i=0
+    while [ $i -lt 6 ]; do
+      [ -w /proc/sys/net/netfilter/nf_conntrack_max ] && break
+      sleep 5
+      i=$((i + 1))
+    done
+    if [ -w /proc/sys/net/netfilter/nf_conntrack_max ]; then
+      sysctl -qw net.netfilter.nf_conntrack_max=32768 2>/dev/null
+      sysctl -qw net.netfilter.nf_conntrack_tcp_timeout_established=86400 2>/dev/null
+    fi
+  ' >/dev/null 2>&1 &
+}

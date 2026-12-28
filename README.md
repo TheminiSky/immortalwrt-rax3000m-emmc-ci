@@ -50,7 +50,7 @@
 - 软件包管理页支持直接上传并安装未签名的本地 `.apk` 包（便于安装第三方离线包）。
 - `rpcd` 与 LuCI RPC 超时上调至 60 秒，降低「软件包」页面刷新超时概率。
 
-## 🔐 Secrets 首启配置（可选，安全不落明文）
+## 🔐 Secrets 首启配置（可选，源码不落明文）
 
 在 GitHub 仓库 **Settings → Secrets and variables → Actions → Repository secrets** 中添加以下 Secret，编译时会自动写入固件 `/etc/custom.conf`（权限 `0600`），不会出现在公开源码里：
 
@@ -64,9 +64,11 @@
 
 未设置的 Secret 会自动跳过，不写入任何占位符。`ROOT_PASSWD` 在首启通过固件默认内置的 busybox `passwd` 从 stdin 设置（不使用默认未编入的 `chpasswd`）。Secrets 仅注入生成 `/etc/custom.conf` 的单个编译步骤，不暴露给第三方软件源/包编译脚本。
 
+> **⚠️ 公开固件安全提醒**：`/etc/custom.conf` 会以明文形式打包进固件 rootfs，并随 Release / Artifacts 公开发布。文件权限 `0600` 只能限制路由器内普通用户读取，**任何下载固件的人都能解包 squashfs 提取其中的密码**。本仓库为公开仓库，请务必只填专用/随机密码（不要复用重要账号密码），或留空 Secrets 并在刷机后自行在后台设置；如需真正私有，请使用私有仓库或本地编译。
+
 ### 首启脚本与每次开机服务
 - **仅全新首次启动执行一次**（`files/etc/uci-defaults/99-custom`，由标记文件 `/etc/custom-init.done` 控制）：应用上述 Wi-Fi / root 密码 / PPPoE 配置，开启 HFO + WED 硬件加速，无条件设 CN 国家码与 Argon 默认主题，并启用 `custom-boot` 服务。完成后你在后台修改的密码和开关不会再被覆盖。
-- **每次开机均幂等执行**（`files/etc/init.d/custom-boot`，`START=99`，由 `99-custom` 启用）：
+- **每次开机均幂等执行**（`files/etc/init.d/custom-boot`，`START=99`，由 `99-custom` 启用；`/tmp/custom-boot.bg` 防止首启时被重复拉起后台任务，重启自动清零）：
   - 将 `/etc/custom-init.done`、`/etc/custom.conf`、`/etc/watchdog.disabled` 加入 `/etc/sysupgrade.conf` 保留列表；
   - 修正 AdGuardHome 核心路径兼容逻辑（防止额外安装独立核心包导致两套 init 抢占端口）；
   - 调优 procd 原生硬件看门狗（超时 31s、5s 喂狗、关闭 15s pretimeout panic；`/etc/watchdog.disabled` 可一键关闭）；
@@ -125,7 +127,7 @@ sha256sum -c SHA256SUMS.txt
 - 主编译成功后通过 GitHub **Contents API** 直接回写状态文件（带最新 `sha` 校验与重试），避免本地 `git push` 因 main 有新提交产生 non-fast-forward 冲突。
 
 ### 编译可靠性与缓存设计
-- **包清单强校验**：`make defconfig` 后逐一检查所有显式请求的 `CONFIG_PACKAGE_<pkg>=y` 是否仍在 `.config` 中，被静默丢弃立即报错退出并打印 Kconfig 块，绝不闷头编译几小时后才缺包；同时强校验 `CONFIG_KERNEL_ZRAM_BACKEND_ZSTD=y`，保证 zram zstd 后端真的编入内核而不会静默回退 lzo-rle。
+- **包清单强校验**：`make defconfig` 后逐一检查所有显式请求的 `CONFIG_PACKAGE_<pkg>=y` 是否仍在 `.config` 中，被静默丢弃立即报错退出并打印 Kconfig 块，绝不闷头编译几小时后才缺包；同时强校验 `CONFIG_KERNEL_ZRAM_BACKEND_LZO=y` 与 `CONFIG_KERNEL_ZRAM_BACKEND_ZSTD=y`，保证 zram zstd 后端编入且内核默认压缩器 `ZRAM_DEF_COMP` 有效，不会静默回退或失效。
 - **ccache 正确启用**：同时启用 `CONFIG_DEVEL=y` 与 `CONFIG_CCACHE=y`（缺 `DEVEL` 会导致 ccache 选项被 Kconfig 静默隐藏丢弃），同样做强校验；编译结束打印 `ccache -s` 命中率统计。 另设 `CCACHE_COMPILERCHECK=content`，按编译器二进制内容而非 mtime 校验，避免刷新 `staging_dir` 时间戳时误判编译器变化导致缓存大面积失效。
 - **内核时间戳固定**：以 `SOURCE_DATE_EPOCH` 把 `KBUILD_BUILD_TIMESTAMP` 固定为上游 HEAD 的提交时间，避免每次编译内核 `UTS_VERSION` 变化导致内核/kmod 对象无法命中 ccache；因此 `uname -v` / `/proc/version` 显示的是**上游源码提交日期**而非固件实际编译日期（实际编译时间以 Release 备注为准），不影响 `vermagic` 与模块兼容性。
 - **缓存及时落盘与自动清理**：工具链 `staging_dir`（按前缀恢复最新缓存、以 `run_id` 新 key 滚动保存）与 `openwrt/.ccache`（上限 6GB）在主编译完成后**立即用 `actions/cache/save` 保存**，即使后续精简版打包或发布失败也不会丢失数小时的编译缓存；两类新缓存都确认落盘后，自动删除同分支更早的 `ccache-*` / `toolchain-*` 缓存条目，把仓库缓存总量控制在安全范围内（若本轮缓存未保存成功则跳过清理，避免误删最后的可用缓存）。

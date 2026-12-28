@@ -24,7 +24,7 @@
 - **MT7981 硬件加速**：首次启动默认开启 `flow_offloading` + `flow_offloading_hw`（HFO）以及 5GHz Wi-Fi WED（`options mt7915e wed_enable=Y`）。首次启动同时无条件将 Wi-Fi 国家码设为 `CN`，并默认启用内置 Argon 主题（均可在后台再改）。
 - **实用基础组件**：`dnsmasq-full`（替代默认 dnsmasq）、`wpad-openssl`（完整 WPA3/企业级加密）、`automount` + `block-mount` + `kmod-usb3` + `mkf2fs` + `f2fsck` + `kmod-fs-f2fs`（USB 存储自动挂载与 F2FS 格式化/检查/挂载）、`zram-swap`、`autocore`、`luci` 主题 Argon（已内置，可在「系统 → 语言和界面」手动切换）。
 - **下载/获取命令**：内置 `curl`（OpenSSL 后端，支持 HTTPS）与 GNU `wget-ssl`（替代优先级 400，自动接管 `/usr/bin/wget`），并保留轻量 `uclient-fetch`（`/bin/uclient-fetch`）；配合 `ca-bundle` 可直接跑 `curl`、`wget` 下载脚本或文件。
-- **网络与可靠性增强**：内置 `kmod-tcp-bbr`（BBR + 内核内置 `fq_codel` 队列）、首启开启双核 `packet_steering`、`sysctl` 轻调优（含 PMTU 黑洞探测，`files/etc/sysctl.d/99-rax3000m.conf`）、zram 改用 `zstd` 压缩（内核已编入 zstd 后端并保留 lzo-rle 回退）；并启用 **MT7981 硬件看门狗**（由 PID 1 `procd` 原生喂狗，不额外起进程：超时设为硬件上限 31s、保持 5s 高频喂狗并关闭 15s pretimeout panic，避免 Docker 瞬时内存/IO 抖动误触发重启；`touch /etc/watchdog.disabled` 后重启可一键关闭）。
+- **网络与可靠性增强**：内置 `kmod-tcp-bbr`（BBR + 内核内置 `fq_codel` 队列）、首启开启双核 `packet_steering`、`sysctl` 轻调优（含 PMTU 黑洞探测，`files/etc/sysctl.d/99-rax3000m.conf`）、zram 改用 `zstd` 压缩（内核已编入 zstd 后端并保留 lzo-rle 回退）；并启用 **MT7981 硬件看门狗**（由 PID 1 `procd` 原生喂狗，不额外起进程：超时设为硬件上限 31s、保持 5s 高频喂狗；编译期将内核默认 pretimeout governor 由 `panic` 改为 `noop`，并开启 noop governor 模块，使 15s pretimeout 事件只记日志不 panic，避免 Docker 瞬时内存/IO 抖动误触发重启；`touch /etc/watchdog.disabled` 后重启可一键关闭）。
 
 ### 插件与扩展（按需开启）
 | 插件 | 包名 / 来源 | 说明 |
@@ -71,7 +71,7 @@
 - **每次开机均幂等执行**（`files/etc/init.d/custom-boot`，`START=99`，由 `99-custom` 启用；`/tmp/custom-boot.bg` 防止首启时被重复拉起后台任务，重启自动清零）：
   - 将 `/etc/custom-init.done`、`/etc/custom.conf`、`/etc/watchdog.disabled` 加入 `/etc/sysupgrade.conf` 保留列表；
   - 修正 AdGuardHome 核心路径兼容逻辑（防止额外安装独立核心包导致两套 init 抢占端口）；
-  - 调优 procd 原生硬件看门狗（超时 31s、5s 喂狗、关闭 15s pretimeout panic；`/etc/watchdog.disabled` 可一键关闭）；
+  - 调优 procd 原生硬件看门狗（超时 31s、5s 喂狗、优先切到 noop pretimeout governor；内核默认已改为 noop，`/etc/watchdog.disabled` 可一键关闭）；
   - 兜底把官方 apk 源替换为国内镜像 `https://mirrors.vsean.net/openwrt`（`default-settings-chn` 首启已按 `apk_mirror` 设置，保留配置升级或 overlay 重置后可能还原为上游地址，故每次开机幂等替换；官方完整同步 `25.12-SNAPSHOT`，避免 USTC 等仅同步正式版的镜像 404），并在开机 30 秒后后台预热 `apk update`；
   - 等待 `nf_conntrack` 模块加载后补设 `nf_conntrack_max` 等 sysctl 参数（`/etc/init.d/sysctl` 启动过早，早期无法设置）。
 

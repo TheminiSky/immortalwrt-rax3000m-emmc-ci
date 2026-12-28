@@ -52,8 +52,11 @@ if [ ! -f /etc/custom-init.done ]; then
   fi
 
   # 后台管理 / SSH 密码
+  # 注意：ImmortalWrt 默认 busybox 未编入 chpasswd（BUSYBOX_DEFAULT_CHPASSWD=n），
+  # 但默认编入了 passwd（BUSYBOX_DEFAULT_PASSWD=y），且从 stdin 读取两遍新密码；
+  # root 身份无弱密码检查，因此用管道喂入两次即可，无需额外安装 shadow-chpasswd。
   if [ -n "$ROOT_PASSWD" ]; then
-    printf 'root:%s\n' "$ROOT_PASSWD" | chpasswd
+    printf '%s\n%s\n' "$ROOT_PASSWD" "$ROOT_PASSWD" | passwd root >/dev/null 2>&1
   fi
 
   # PPPoE 宽带账号与密码

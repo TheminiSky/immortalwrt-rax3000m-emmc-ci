@@ -73,6 +73,7 @@
   - 修正 AdGuardHome 核心路径兼容逻辑（防止额外安装独立核心包导致两套 init 抢占端口）；
   - 调优 procd 原生硬件看门狗（超时 31s、5s 喂狗、优先切到 noop pretimeout governor；内核默认已改为 noop，`/etc/watchdog.disabled` 可一键关闭）；
   - 兜底把官方 apk 源替换为国内镜像 `https://mirrors.vsean.net/openwrt`（`default-settings-chn` 首启已按 `apk_mirror` 设置，保留配置升级或 overlay 重置后可能还原为上游地址，故每次开机幂等替换；官方完整同步 `25.12-SNAPSHOT`，避免 USTC 等仅同步正式版的镜像 404），并在开机 30 秒后后台预热 `apk update`；
+  - 顺带**剪掉必然 404 的第三方 feed 索引**：`distfeeds.list` 由 OpenWrt 的 `FeedSourcesAppendAPK`（`include/feeds.mk`）按构建时的 feed 列表自动生成，会把本仓库自建的 `ddnsto`/`kenzo`/`lucky`/`small` 以及 ImmortalWrt 自带但官方快照不发布的 `video` 一并写进去。这些 feed 的 `packages.adb` 只存在于我们自己的构建产物里，从未发布到任何公共服务器（直连官方 `downloads.immortalwrt.org` 同样是 404，**与镜像切换无关**）。留着它们会让每次 `apk update` 刷 5 条 ERROR，并让内置的 `luci-app-lucky`/`luci-app-ddnsto` 永远查不到可用版本、无法在线升级。剪掉后 `apk update` 输出干净、可用包数量不变（约 10605 个）；
   - 等待 `nf_conntrack` 模块加载后补设 `nf_conntrack_max` 等 sysctl 参数（`/etc/init.d/sysctl` 启动过早，早期无法设置）。
 
 ## 💾 刷机与升级指南
@@ -138,6 +139,16 @@ sha256sum -c SHA256SUMS.txt
   - 自动清理 `small` 源中残留的 `+boost-system` 依赖（Boost 1.90 起 Boost.System 已改为 header-only，原包被移除）。
   - 官方源自带 Go 1.27（`golang1.27`），不覆盖官方 golang 目录，确保 `sing-box` 等 Go 包正常编译。
   - 预置 AGH 核心使用 GitHub Release 直链下载并核对 `checksums.txt`，避开 API 匿名限流。
+- **第三方源的「编译期内置」与「运行时在线」是两件事**：
+  - 这四个 `src-git` 源是**源码包**，在编译期被编进固件本体：装好后 `luci-app-lucky`、`luci-app-ddnsto`、`luci-app-adguardhome-tk` 等直接可用（见「软件包」页的已安装列表），不需要运行时联网。
+  - 但源码包**没有**对应的 `packages.adb` 二进制索引发布到任何公共服务器，所以运行时 `apk` 查不到它们的新版本 → 这些内置的第三方包**无法在线升级**，只能改包清单重新编译（官方 `luci`/`packages` 源里的包则可正常在线升级）。
+  - 若要在线安装/升级第三方插件，用的是 apk 官方的自定义源入口 `/etc/apk/repositories.d/customfeeds.list`（默认内容全部注释）。实测可用的第三方二进制源：
+    ```sh
+    # /etc/apk/repositories.d/customfeeds.list（取消注释或自行追加）
+    https://down.dllkids.xyz/openwrt-feed/25.12/aarch64_cortex-a53/packages.adb
+    ```
+    该源约 894 个包，含 `luci-app-lucky`/`luci-app-ddnsto`/`luci-app-nikki`/`mihomo`/`luci-app-passwall2` 等第三方插件（`https://github.com/Zerogiven-OpenWRT-Packages/package-feed/raw/main/25.12/packages/aarch64_cortex-a53/packages.adb` 也可用，但只有 9 个包，基本无用）。
+    > 注意：第三方源里的同名包是重新打包的版本，`apk upgrade` 时可能覆盖官方包。升级前建议先 `apk policy <包名>` 看清来源与版本，必要时用 `/etc/sysupgrade.conf` 保留或重装对应包。
 
 ## 📂 仓库目录结构
 

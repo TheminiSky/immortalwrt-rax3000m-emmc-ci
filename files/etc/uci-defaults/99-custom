@@ -126,7 +126,7 @@ fi
 # uci set wireless.default_radio1.key='你的WiFi密码'
 # uci set wireless.default_radio1.disabled='0'
 # uci commit wireless
-# printf 'root:%s\n' '你的后台管理密码' | chpasswd
+# printf '%s\n%s\n' '你的后台管理密码' '你的后台管理密码' | passwd root
 # uci set network.wan.proto='pppoe'
 # uci set network.wan.username='你的宽带账号'
 # uci set network.wan.password='你的宽带密码'

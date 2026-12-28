@@ -96,11 +96,27 @@ start() {
   # mirrors.vsean.net/openwrt 完整同步 releases/25.12-SNAPSHOT，可正常安装软件包。
   # default-settings-chn 首启已按 apk_mirror 设置国内镜像，但保留配置升级/overlay 重置后
   # distfeeds.list 可能回到上游默认地址，因此每次开机做一次幂等替换兜底。
-  if [ -f /etc/apk/repositories.d/distfeeds.list ]; then
+  #
+  # 同时剪掉「必然不存在」的 feed 索引：
+  #   distfeeds.list 由 OpenWrt 的 FeedSourcesAppendAPK（include/feeds.mk）按构建时的
+  #   FEEDS_AVAILABLE 自动生成，会把 ddnsto/kenzo/lucky/small（本仓库自建的 src-git 源）
+  #   和 video（ImmortalWrt 自带但官方快照不发布的 feed）一并写进去。
+  #   这些 feed 的 packages.adb 只存在于我们自己的构建产物里，从未发布到任何公共服务器，
+  #   直连官方 downloads.immortalwrt.org 同样是 404 —— 与镜像切换无关，是上游发布策略所致。
+  #   留着它们只会让每次 apk update 刷 5 条 ERROR，并让内置的第三方包（luci-app-lucky /
+  #   luci-app-ddnsto 等）永远查不到可用版本、无法在线升级。剪掉后 apk update 干净且包数量不变。
+  #   若将来 ImmortalWrt 开始发布 video feed，把下面 DEAD_FEEDS 里的 video 去掉即可恢复。
+  DEAD_FEEDS='ddnsto kenzo lucky small video'
+  DISTFEEDS='/etc/apk/repositories.d/distfeeds.list'
+  if [ -f "$DISTFEEDS" ]; then
+    for df in $DEAD_FEEDS; do
+      sed -i "\|/packages/[^/]*/${df}/packages.adb|d" "$DISTFEEDS"
+    done
     sed -e 's|https://downloads.immortalwrt.org|https://mirrors.vsean.net/openwrt|g' \
         -e 's|https://mirrors.ustc.edu.cn/immortalwrt|https://mirrors.vsean.net/openwrt|g' \
-        /etc/apk/repositories.d/distfeeds.list > /tmp/distfeeds.list.new && \
-      mv /tmp/distfeeds.list.new /etc/apk/repositories.d/distfeeds.list
+        "$DISTFEEDS" > /tmp/distfeeds.list.new && \
+      mv /tmp/distfeeds.list.new "$DISTFEEDS"
+    logger -t custom-boot "apk 源已切换到 vsean 镜像，并移除未发布的第三方 feed 索引"
   fi
   # 开机 30 秒后后台预热 apk 索引，避免首次打开「软件包」页面长时间等待；不需要可注释掉
   sh -c 'sleep 30; apk update >/dev/null 2>&1' >/dev/null 2>&1 &

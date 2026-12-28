@@ -38,7 +38,7 @@ jobs:
           fi
           # 防止已有编译在跑/排队时重复触发（并发编译会争用缓存与 Release tag）
           if ! RUNNING="$(gh api "repos/${{ github.repository }}/actions/workflows/build-immortalwrt-rax3000m-emmc.yml/runs?per_page=10" \
-            --jq '[.workflow_runs[] | select(.status == "in_progress" or .status == "queued")] | length' 2>/dev/null)"; then
+            --jq '[.workflow_runs[] | select(.status == "in_progress" or .status == "queued" or .status == "waiting" or .status == "pending" or .status == "requested")] | length' 2>/dev/null)"; then
             echo "==> 无法查询主编译运行状态，保守跳过本次触发（避免并发）"
             exit 0
           fi

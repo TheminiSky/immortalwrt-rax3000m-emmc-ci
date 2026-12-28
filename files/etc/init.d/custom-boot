@@ -34,6 +34,12 @@ start() {
     fi
   fi
 
+  # ===== 防止同一次开机重复拉起后台任务 =====
+  # 首启时 99-custom 会直接 start，随后 rcS 到 S99 又会 start 一次；
+  # /tmp 为 tmpfs、重启自动清空，因此每个开机周期仍只执行一次后台任务。
+  [ -f /tmp/custom-boot.bg ] && return 0
+  touch /tmp/custom-boot.bg
+
   # ===== 硬件看门狗调优（使用 procd 原生喂狗，不额外起进程）=====
   # MT7981 硬件看门狗最大超时 31s，PID 1 procd 启动时已自动打开 /dev/watchdog 并每 5s 喂狗，
   # 因此不能再起 busybox watchdog 争抢同一个设备。这里只做抗误触发调优：
@@ -53,10 +59,20 @@ start() {
       fi
     else
       if ubus -q call system watchdog "{\"timeout\":31,\"frequency\":5,\"magicclose\":true}" >/dev/null 2>&1; then
+        pt_seen=0
+        pt_ok=1
         for p in /sys/class/watchdog/watchdog*/pretimeout; do
-          [ -w "$p" ] && echo 0 > "$p" 2>/dev/null
+          [ -w "$p" ] || continue
+          pt_seen=$((pt_seen + 1))
+          echo 0 > "$p" 2>/dev/null || pt_ok=0
         done
-        logger -t watchdog-tune "看门狗调优完成：timeout=31s/frequency=5s/magicclose=true，已关闭 pretimeout"
+        if [ "$pt_seen" -gt 0 ] && [ "$pt_ok" = "1" ]; then
+          logger -t watchdog-tune "看门狗调优完成：timeout=31s/frequency=5s/magicclose=true，已关闭 pretimeout"
+        elif [ "$pt_seen" -eq 0 ]; then
+          logger -t watchdog-tune "看门狗调优部分完成：timeout=31s/frequency=5s/magicclose=true，但未找到可写 pretimeout 节点"
+        else
+          logger -t watchdog-tune "看门狗调优部分完成：timeout=31s/frequency=5s/magicclose=true，但 pretimeout 写入失败"
+        fi
       else
         logger -t watchdog-tune "看门狗调优失败（ubus system watchdog 调用失败）"
       fi

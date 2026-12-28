@@ -3,6 +3,23 @@
 #更改默认地址为192.168.0.1
 sed -i 's/192.168.1.1/192.168.0.1/g' package/base-files/files/bin/config_generate
 
+# ===== 关闭 MT7981 看门狗 pretimeout panic（改用 noop governor）=====
+# 上游 filogic config-6.12 默认 CONFIG_WATCHDOG_PRETIMEOUT_DEFAULT_GOV_PANIC=y，
+# 且 pretimeout 为 timeout/2（31s -> 15s）：Docker 瞬时内存/IO 卡顿 15s 即触发 panic 重启。
+# 改为 noop governor 后，pretimeout 事件只写内核日志，31s 硬超时仍由 procd 每 5s 喂狗兜底。
+# 直接改 target config（而非 .config 的 CONFIG_KERNEL_*）：Config-kernel.in 未暴露该符号，
+# 写进 .config 会在 make defconfig 时被丢弃；target config 会经 LINUX_CONF_CMD 合入内核配置。
+WDT_CFG="target/linux/mediatek/filogic/config-6.12"
+[ -f "$WDT_CFG" ] || { echo "!! 未找到 $WDT_CFG，无法调整看门狗 pretimeout governor"; exit 1; }
+sed -i \
+  -e 's/^# CONFIG_WATCHDOG_PRETIMEOUT_GOV_NOOP is not set$/CONFIG_WATCHDOG_PRETIMEOUT_GOV_NOOP=y/' \
+  -e 's/^CONFIG_WATCHDOG_PRETIMEOUT_DEFAULT_GOV_PANIC=y$/CONFIG_WATCHDOG_PRETIMEOUT_DEFAULT_GOV_NOOP=y/' \
+  "$WDT_CFG"
+grep -q '^CONFIG_WATCHDOG_PRETIMEOUT_GOV_NOOP=y$' "$WDT_CFG" || { echo "!! 无法启用 noop pretimeout governor"; exit 1; }
+grep -q '^CONFIG_WATCHDOG_PRETIMEOUT_DEFAULT_GOV_NOOP=y$' "$WDT_CFG" || { echo "!! 无法设置默认 noop pretimeout governor"; exit 1; }
+! grep -q '^CONFIG_WATCHDOG_PRETIMEOUT_DEFAULT_GOV_PANIC=y$' "$WDT_CFG" || { echo "!! 默认 panic governor 未关闭"; exit 1; }
+echo "==> 已将 $WDT_CFG 默认 pretimeout governor 改为 noop"
+
 # ===== 第三方软件源（feeds）=====
 # 格式：名称|仓库URL|分支（分支留空则用 master）
 # 追加条目后会自动写入 feeds.conf.default、更新并安装该源；

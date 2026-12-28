@@ -24,7 +24,7 @@
 - **MT7981 硬件加速**：首次启动默认开启 `flow_offloading` + `flow_offloading_hw`（HFO）以及 5GHz Wi-Fi WED（`options mt7915e wed_enable=Y`）。首次启动同时无条件将 Wi-Fi 国家码设为 `CN`，并默认启用内置 Argon 主题（均可在后台再改）。
 - **实用基础组件**：`dnsmasq-full`（替代默认 dnsmasq）、`wpad-openssl`（完整 WPA3/企业级加密）、`automount` + `block-mount` + `kmod-usb3` + `mkf2fs` + `f2fsck` + `kmod-fs-f2fs`（USB 存储自动挂载与 F2FS 格式化/检查/挂载）、`zram-swap`、`autocore`、`luci` 主题 Argon（已内置，可在「系统 → 语言和界面」手动切换）。
 - **下载/获取命令**：内置 `curl`（OpenSSL 后端，支持 HTTPS）与 GNU `wget-ssl`（替代优先级 400，自动接管 `/usr/bin/wget`），并保留轻量 `uclient-fetch`（`/bin/uclient-fetch`）；配合 `ca-bundle` 可直接跑 `curl`、`wget` 下载脚本或文件。
-- **网络与可靠性增强**：内置 `kmod-tcp-bbr`（自动开启 BBR 拥塞控制）、首启开启双核 `packet_steering`、`sysctl` 轻调优（`files/etc/sysctl.d/99-rax3000m.conf`）、zram 改用 `zstd` 压缩；并启用 **MT7981 硬件看门狗**（由 PID 1 `procd` 原生喂狗，不额外起进程：超时设为硬件上限 31s、保持 5s 高频喂狗并关闭 15s pretimeout panic，避免 Docker 瞬时内存/IO 抖动误触发重启；`touch /etc/watchdog.disabled` 后重启可一键关闭）。
+- **网络与可靠性增强**：内置 `kmod-tcp-bbr`（自动开启 BBR 拥塞控制）、首启开启双核 `packet_steering`、`sysctl` 轻调优（`files/etc/sysctl.d/99-rax3000m.conf`）、zram 改用 `zstd` 压缩（内核已编入 zstd 后端并保留 lzo-rle 回退）；并启用 **MT7981 硬件看门狗**（由 PID 1 `procd` 原生喂狗，不额外起进程：超时设为硬件上限 31s、保持 5s 高频喂狗并关闭 15s pretimeout panic，避免 Docker 瞬时内存/IO 抖动误触发重启；`touch /etc/watchdog.disabled` 后重启可一键关闭）。
 
 ### 插件与扩展（按需开启）
 | 插件 | 包名 / 来源 | 说明 |
@@ -62,7 +62,7 @@
 | `PPPOE_USER` | 宽带 PPPoE 账号（同时把 WAN 协议设为 `pppoe`） |
 | `PPPOE_PASSWD` | 宽带 PPPoE 密码 |
 
-未设置的 Secret 会自动跳过，不写入任何占位符。
+未设置的 Secret 会自动跳过，不写入任何占位符。`ROOT_PASSWD` 在首启通过固件默认内置的 busybox `passwd` 从 stdin 设置（不使用默认未编入的 `chpasswd`）。Secrets 仅注入生成 `/etc/custom.conf` 的单个编译步骤，不暴露给第三方软件源/包编译脚本。
 
 ### 首启脚本与每次开机服务
 - **仅全新首次启动执行一次**（`files/etc/uci-defaults/99-custom`，由标记文件 `/etc/custom-init.done` 控制）：应用上述 Wi-Fi / root 密码 / PPPoE 配置，开启 HFO + WED 硬件加速，无条件设 CN 国家码与 Argon 默认主题，并启用 `custom-boot` 服务。完成后你在后台修改的密码和开关不会再被覆盖。
@@ -70,7 +70,7 @@
   - 将 `/etc/custom-init.done`、`/etc/custom.conf`、`/etc/watchdog.disabled` 加入 `/etc/sysupgrade.conf` 保留列表；
   - 修正 AdGuardHome 核心路径兼容逻辑（防止额外安装独立核心包导致两套 init 抢占端口）；
   - 调优 procd 原生硬件看门狗（超时 31s、5s 喂狗、关闭 15s pretimeout panic；`/etc/watchdog.disabled` 可一键关闭）；
-  - 把官方 apk 源替换为国内镜像 `https://mirrors.vsean.net/openwrt`（官方完整同步 `25.12-SNAPSHOT`，避免 USTC 等仅同步正式版的镜像 404），并在开机 30 秒后后台预热 `apk update`；
+  - 兜底把官方 apk 源替换为国内镜像 `https://mirrors.vsean.net/openwrt`（`default-settings-chn` 首启已按 `apk_mirror` 设置，保留配置升级或 overlay 重置后可能还原为上游地址，故每次开机幂等替换；官方完整同步 `25.12-SNAPSHOT`，避免 USTC 等仅同步正式版的镜像 404），并在开机 30 秒后后台预热 `apk update`；
   - 等待 `nf_conntrack` 模块加载后补设 `nf_conntrack_max` 等 sysctl 参数（`/etc/init.d/sysctl` 启动过早，早期无法设置）。
 
 ## 💾 刷机与升级指南
@@ -104,7 +104,7 @@ sha256sum -c SHA256SUMS.txt
 
 ## ⚠️ 使用注意事项（避坑）
 1. **HomeProxy 与 AdGuardHome 的 DNS 共存**：两者都可能涉及 53 端口/DNS 重定向与透明代理规则。不要同时开启全局 DNS 劫持 + 透明代理 DNS 重定向，避免 DNS 死循环导致断网。推荐只让一处接管 DNS，另一处把上游 DNS 指向对方端口。
-2. **不要重复安装独立 `adguardhome` 核心包**：本固件核心已预置在 `/usr/bin/AdGuardHome/AdGuardHome`（目录结构）。若额外用 apk 安装官方 `adguardhome` 核心包，它使用的是 `/usr/bin/AdGuardHome`（文件路径），首启脚本已做防冲突处理，但建议直接用预置核心并在插件内升级即可。
+2. **不要重复安装独立 `adguardhome` 核心包**：本固件核心已预置在 `/usr/bin/AdGuardHome/AdGuardHome`（目录结构）。官方独立 `adguardhome` 核心包会写入 `/usr/bin/AdGuardHome`（文件路径），与预置目录冲突，apk 安装通常会直接失败；`custom-boot` 中保留了核心路径双向兼容兜底，但请直接使用预置核心并在插件内升级即可。
 3. **Docker 空间与网桥冲突（含 Docker 版）**：默认 `rootfs` 为 `10240 MB`（10 GB，适配 64 GB eMMC，剩余空间未分配可用于自建分区或调整 `rootfs_size` 重新编译）。容器镜像较多时建议挂载外置硬盘到 `/opt` 等目录；Docker 默认网桥与 HomeProxy 透明代理同时运行时注意路由/转发规则。
 4. **分支选择说明**：工作流输入里虽然列了 `openwrt-24.10` / `openwrt-23.05` 选项，但当前包清单（如 `apk-openssl`、`luci-i18n-package-manager-zh-cn`）与精简版索引过滤逻辑均针对 **25.12 的 APK 包管理**调校，切换旧分支需自行同步修改包名与过滤逻辑。
 
@@ -125,7 +125,7 @@ sha256sum -c SHA256SUMS.txt
 - 主编译成功后通过 GitHub **Contents API** 直接回写状态文件（带最新 `sha` 校验与重试），避免本地 `git push` 因 main 有新提交产生 non-fast-forward 冲突。
 
 ### 编译可靠性与缓存设计
-- **包清单强校验**：`make defconfig` 后逐一检查所有显式请求的 `CONFIG_PACKAGE_<pkg>=y` 是否仍在 `.config` 中，被静默丢弃立即报错退出并打印 Kconfig 块，绝不闷头编译几小时后才缺包。
+- **包清单强校验**：`make defconfig` 后逐一检查所有显式请求的 `CONFIG_PACKAGE_<pkg>=y` 是否仍在 `.config` 中，被静默丢弃立即报错退出并打印 Kconfig 块，绝不闷头编译几小时后才缺包；同时强校验 `CONFIG_KERNEL_ZRAM_BACKEND_ZSTD=y`，保证 zram zstd 后端真的编入内核而不会静默回退 lzo-rle。
 - **ccache 正确启用**：同时启用 `CONFIG_DEVEL=y` 与 `CONFIG_CCACHE=y`（缺 `DEVEL` 会导致 ccache 选项被 Kconfig 静默隐藏丢弃），同样做强校验；编译结束打印 `ccache -s` 命中率统计。 另设 `CCACHE_COMPILERCHECK=content`，按编译器二进制内容而非 mtime 校验，避免刷新 `staging_dir` 时间戳时误判编译器变化导致缓存大面积失效。
 - **内核时间戳固定**：以 `SOURCE_DATE_EPOCH` 把 `KBUILD_BUILD_TIMESTAMP` 固定为上游 HEAD 的提交时间，避免每次编译内核 `UTS_VERSION` 变化导致内核/kmod 对象无法命中 ccache；因此 `uname -v` / `/proc/version` 显示的是**上游源码提交日期**而非固件实际编译日期（实际编译时间以 Release 备注为准），不影响 `vermagic` 与模块兼容性。
 - **缓存及时落盘与自动清理**：工具链 `staging_dir`（按前缀恢复最新缓存、以 `run_id` 新 key 滚动保存）与 `openwrt/.ccache`（上限 6GB）在主编译完成后**立即用 `actions/cache/save` 保存**，即使后续精简版打包或发布失败也不会丢失数小时的编译缓存；两类新缓存都确认落盘后，自动删除同分支更早的 `ccache-*` / `toolchain-*` 缓存条目，把仓库缓存总量控制在安全范围内（若本轮缓存未保存成功则跳过清理，避免误删最后的可用缓存）。

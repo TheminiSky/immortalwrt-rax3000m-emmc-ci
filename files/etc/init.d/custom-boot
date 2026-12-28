@@ -121,26 +121,6 @@ start() {
   # 开机 30 秒后后台预热 apk 索引，避免首次打开「软件包」页面长时间等待；不需要可注释掉
   sh -c 'sleep 30; apk update >/dev/null 2>&1' >/dev/null 2>&1 &
 
-  # ===== 启用社区第三方二进制源（apk 官方自定义源入口 customfeeds.list）=====
-  # 背景：distfeeds.list 里的 ddnsto/kenzo/lucky/small 是「源码源」，编译期已内置进固件本体，
-  #   但它们的 packages.adb 从未发布到任何公共服务器，运行时 apk 查不到版本号
-  #   （apk policy 里只有 installed 一行，看着像「装不上/升不了」）。
-  #   社区的「二进制源」走 apk 官方自定义源入口 customfeeds.list，这里按需追加 dllkids 源，
-  #   让 luci-app-nikki / mihomo / luci-app-passwall2 / luci-app-openclash 等社区插件可在线安装与升级。
-  # 规则：已启用则不重复追加（保留用户自己加的其它源）；探测不可达则不写入，避免 apk update 出现 404 噪音。
-  # 注意：判断「是否已启用」必须先排除注释行 —— 用户常把源写成注释留作备忘，
-  #   若直接用子串匹配会把注释行当成已启用，导致永远不真正启用。
-  CUSTOMFEEDS='/etc/apk/repositories.d/customfeeds.list'
-  THIRD_FEED='https://down.dllkids.xyz/openwrt-feed/25.12/aarch64_cortex-a53/packages.adb'
-  if [ -f "$CUSTOMFEEDS" ] && ! grep -v "^[[:space:]]*#" "$CUSTOMFEEDS" | grep -qF "$THIRD_FEED"; then
-    if curl -sf --max-time 15 -r 0-1023 -o /dev/null "$THIRD_FEED"; then
-      echo "$THIRD_FEED" >> "$CUSTOMFEEDS"
-      logger -t custom-boot "已启用社区第三方二进制源（dllkids），社区插件可在线安装/升级"
-    else
-      logger -t custom-boot "社区第三方二进制源探测失败，本次未写入 customfeeds.list"
-    fi
-  fi
-
   # ===== conntrack sysctl 补设 =====
   # /etc/init.d/sysctl (START=11) 执行时 nf_conntrack 内核模块尚未加载（firewall4/dockerd START=99 才加载），
   # 且 sysctl -e 会静默忽略不存在的键，导致 99-rax3000m.conf 中两条 conntrack 参数不生效。

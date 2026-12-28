@@ -54,12 +54,6 @@ jobs:
       CCACHE_MAXSIZE: 6G
       # 按编译器内容而非 mtime 校验，避免刷新 staging_dir 时间戳导致全量 ccache 失效
       CCACHE_COMPILERCHECK: content
-      # 首次启动自定义配置（在仓库 Settings → Secrets 中设置，未设置则跳过）
-      WIFI_SSID: ${{ secrets.WIFI_SSID }}
-      WIFI_PASSWD: ${{ secrets.WIFI_PASSWD }}
-      ROOT_PASSWD: ${{ secrets.ROOT_PASSWD }}
-      PPPOE_USER: ${{ secrets.PPPOE_USER }}
-      PPPOE_PASSWD: ${{ secrets.PPPOE_PASSWD }}
 
     steps:
       - name: 检出仓库代码
@@ -137,6 +131,13 @@ jobs:
           bash "$GITHUB_WORKSPACE/scripts/diy.sh"
 
       - name: 导入自定义文件与首启配置
+        # Secrets 仅暴露给本步骤（避免注入第三方包编译脚本环境）；未设置则跳过
+        env:
+          WIFI_SSID: ${{ secrets.WIFI_SSID }}
+          WIFI_PASSWD: ${{ secrets.WIFI_PASSWD }}
+          ROOT_PASSWD: ${{ secrets.ROOT_PASSWD }}
+          PPPOE_USER: ${{ secrets.PPPOE_USER }}
+          PPPOE_PASSWD: ${{ secrets.PPPOE_PASSWD }}
         run: |
           if [ -d files ]; then
             mkdir -p openwrt/files
@@ -149,6 +150,9 @@ jobs:
       - name: 生成 RAX3000M 编译配置并强校验
         run: |
           cd openwrt
+          # 默认 kmod-zram 只编入 lzo/lzo-rle 后端，zstd 后端需显式开启，
+          # 否则 99-custom 中的 zram_comp_algo='zstd' 会静默回退 lzo-rle；
+          # 同时保留 lzo 后端与默认压缩器 lzo-rle 作为兼容回退。
           printf '%s\n' \
             'CONFIG_TARGET_mediatek=y' \
             'CONFIG_TARGET_mediatek_filogic=y' \
@@ -158,6 +162,8 @@ jobs:
             'CONFIG_CCACHE=y' \
             "CONFIG_CCACHE_DIR=\"$PWD/.ccache\"" \
             'CONFIG_IB=y' \
+            'CONFIG_KERNEL_ZRAM_BACKEND_LZO=y' \
+            'CONFIG_KERNEL_ZRAM_BACKEND_ZSTD=y' \
             > .config
           printf '%s\n' \
             'CONFIG_PACKAGE_apk-openssl=y' \
@@ -254,6 +260,7 @@ jobs:
           # CONFIG_CCACHE 的菜单可见性依赖 CONFIG_DEVEL，若未生效 Kconfig 会静默丢弃，必须强校验
           grep -q '^CONFIG_DEVEL=y$' .config || { echo "!! CONFIG_DEVEL 未启用，终止（避免 ccache 被静默丢弃）"; exit 1; }
           grep -q '^CONFIG_CCACHE=y$' .config || { echo "!! CONFIG_CCACHE 未启用，终止"; exit 1; }
+          grep -q '^CONFIG_KERNEL_ZRAM_BACKEND_ZSTD=y$' .config || { echo "!! CONFIG_KERNEL_ZRAM_BACKEND_ZSTD 未启用，zram zstd 优化将静默失效，终止"; exit 1; }
           # 严格校验：显式指定的包若有任何一个被 defconfig 因依赖不满足而丢弃，立即失败止损（避免数小时后产出缺包固件）
           MISSING_PKGS=""
           while IFS= read -r p; do

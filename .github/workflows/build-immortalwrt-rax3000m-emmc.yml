@@ -385,9 +385,11 @@ jobs:
           awk '/^Package: /{print $2}' $(find openwrt/bin -type f \( -name Packages -o -name Packages.manifest \)) 2>/dev/null | sort -u > ib-real-pkgs.txt
           [ -s ib-real-pkgs.txt ] || { echo "!! 未找到主编译 Packages 包索引"; exit 1; }
           # kernel/base-files/libc 由 IB 强制按精确版本追加，无需重复传入，也避免与 "base-files=版本" 重复约束
+          # 同时剔除 dockerd/containerd 的专属依赖（tini、kmod-veth、iptables-nft 等）：精简版无 Docker，
+          # 这些包留着只会占 flash/内存；若确被其它包依赖，ImageBuilder/apk 会自动补装，不影响功能。
           grep -E '^CONFIG_PACKAGE_[^=]+=y$' openwrt/.config \
             | sed -E 's/^CONFIG_PACKAGE_(.+)=y$/\1/' \
-            | grep -vE '^(docker|dockerd|docker-compose|containerd|runc|luci-app-dockerman|luci-i18n-dockerman-zh-cn|kernel|base-files|libc)$' \
+            | grep -vE '^(docker|dockerd|docker-compose|containerd|runc|luci-app-dockerman|luci-i18n-dockerman-zh-cn|kernel|base-files|libc|tini|kmod-veth|kmod-nf-ipvs|kmod-ipt-nat|kmod-ipt-nat6|kmod-ipt-physdev|iptables-nft|iptables-legacy|iptables-mod-extra|ip6tables-nft|ip6tables-legacy|libip4tc|libip6tc)$' \
             | sort -u \
             | grep -Fxf ib-real-pkgs.txt > lite-pkgs.txt || true
           [ -s lite-pkgs.txt ] || { echo "!! 精简版包列表为空"; exit 1; }

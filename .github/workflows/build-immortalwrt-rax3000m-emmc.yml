@@ -506,36 +506,25 @@ jobs:
 
           LITE_MB="$(awk -v b="$(stat -c%s "$OUT/$LITE_NAME")" 'BEGIN{printf "%.1f", b/1048576}')"
           DOCKER_MB="$(awk -v b="$(stat -c%s "$OUT/$DOCKER_NAME")" 'BEGIN{printf "%.1f", b/1048576}')"
-          UP_SHORT="${BUILT_UPSTREAM_HEAD:0:12}"
 
           cat > notes.md <<EOF
-          ImmortalWrt \`$BRANCH\` · rootfs \`${ROOTFS_SIZE}MB\` · 提交 \`${GITHUB_SHA:0:10}\` · 上游 HEAD \`${UP_SHORT:-见构建日志}\` · $NOW（北京时间 UTC+8）
-
           ### 版本差异
           | 版本 | 系统本体文件 | 大小 | 差异 |
           |---|---|---|---|
-          | 无 Docker 精简版 | \`${LITE_NAME}\` | ${LITE_MB} MB | 剔除 docker / dockerd / containerd / runc / dockerman 及其中文包 |
-          | 含 Docker 版 | \`${DOCKER_NAME}\` | ${DOCKER_MB} MB | 内置完整 \`docker\` / \`dockerd\` / \`luci-app-dockerman\` 及中文包 |
-
-          其余预装两版完全一致（\`firewall4\` + \`nftables-json\`、\`dnsmasq-full\`、\`wpad-openssl\`、AGH 预置核心、DDNSTO、Lucky、Argon 主题、\`99-custom\` 首启脚本；默认 LAN \`http://192.168.0.1\`）。
+          | 无 Docker 精简版 | \`${LITE_NAME}\` | ${LITE_MB} MB | 不含 Docker 组件 |
+          | 含 Docker 版 | \`${DOCKER_NAME}\` | ${DOCKER_MB} MB | 含 Docker 组件 |
 
           ### 产物说明
-          - \`*-squashfs-sysupgrade-lite.itb\` / \`*-squashfs-sysupgrade-docker.itb\`：两版系统本体，刷机**只选其中一个**（改后缀仅为区分同名文件，不影响 LuCI / \`sysupgrade\` 识别）。
-          - \`*-initramfs-recovery.itb\`：内存引导恢复镜像（两版共用，仅临时引导/救砖）。
+          - \`*-squashfs-sysupgrade-lite.itb\` / \`*-squashfs-sysupgrade-docker.itb\`：系统本体，刷机二选一。
+          - \`*-initramfs-recovery.itb\`：内存恢复/救砖镜像（两版共用）。
           - \`*-emmc-gpt.bin\` / \`*-emmc-preloader.bin\` / \`*-emmc-bl31-uboot.fip\`：eMMC 分区表与引导链（两版共用）。
-          - \`SHA256SUMS.txt\`：全部文件统一 SHA256 校验清单（\`sha256sum -c SHA256SUMS.txt\`）。
+          - \`SHA256SUMS.txt\`：全部文件校验清单。
 
           ### 刷机提示
-          - 从旧固件首次保留配置升级前先 SSH 执行：
-            \`\`\`sh
-            touch /etc/custom-init.done
-            grep -qxF '/etc/custom-init.done' /etc/sysupgrade.conf || echo '/etc/custom-init.done' >> /etc/sysupgrade.conf
-            grep -qxF '/etc/custom.conf' /etc/sysupgrade.conf || echo '/etc/custom.conf' >> /etc/sysupgrade.conf
-            \`\`\`
-            之后在 LuCI 勾选「保留配置」或 \`sysupgrade\`（**不要加 \`-n\`**），只指定一个对应版本的 \`.itb\`。
-          - HomeProxy 与 AdGuardHome 不要同时全局劫持 53 端口；勿重复安装独立 \`adguardhome\` 核心包。
-          - Docker 版镜像默认写入 overlay（rootfs ${ROOTFS_SIZE}MB），镜像较多建议挂载外置存储。
-          - 若构建时设置了 Secrets，明文会随 \`/etc/custom.conf\` 打包进公开固件，请使用专用/随机密码。
+          - 保留配置升级：旧版首次升级前 \`touch /etc/custom-init.done\`，并将它与 \`/etc/custom.conf\` 写入 \`/etc/sysupgrade.conf\`；之后勾选「保留配置」或 \`sysupgrade\`（不加 \`-n\`），只选一个对应版本 \`.itb\`。
+          - HomeProxy 与 AdGuardHome 勿同时全局劫持 53 端口；勿重复安装 \`adguardhome\` 核心包。
+          - Docker 镜像默认写入 overlay（rootfs ${ROOTFS_SIZE}MB），较多时建议外置存储。
+          - 若设置了 Secrets，明文随 \`/etc/custom.conf\` 打包进公开固件，请用专用密码。
           EOF
 
           gh release create "$TAG" "$OUT"/* \

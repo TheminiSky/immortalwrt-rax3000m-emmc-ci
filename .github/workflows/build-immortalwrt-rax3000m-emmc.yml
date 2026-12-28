@@ -260,6 +260,7 @@ jobs:
           # CONFIG_CCACHE 的菜单可见性依赖 CONFIG_DEVEL，若未生效 Kconfig 会静默丢弃，必须强校验
           grep -q '^CONFIG_DEVEL=y$' .config || { echo "!! CONFIG_DEVEL 未启用，终止（避免 ccache 被静默丢弃）"; exit 1; }
           grep -q '^CONFIG_CCACHE=y$' .config || { echo "!! CONFIG_CCACHE 未启用，终止"; exit 1; }
+          grep -q '^CONFIG_KERNEL_ZRAM_BACKEND_LZO=y$' .config || { echo "!! CONFIG_KERNEL_ZRAM_BACKEND_LZO 未启用，内核默认压缩器 ZRAM_DEF_COMP 将无效，终止"; exit 1; }
           grep -q '^CONFIG_KERNEL_ZRAM_BACKEND_ZSTD=y$' .config || { echo "!! CONFIG_KERNEL_ZRAM_BACKEND_ZSTD 未启用，zram zstd 优化将静默失效，终止"; exit 1; }
           # 严格校验：显式指定的包若有任何一个被 defconfig 因依赖不满足而丢弃，立即失败止损（避免数小时后产出缺包固件）
           MISSING_PKGS=""
@@ -523,7 +524,7 @@ jobs:
           - 防火墙 \`firewall4\` + \`nftables-json\`、\`dnsmasq-full\`、\`wpad-openssl\`、MT7981 硬件加速（HFO + 5GHz WED）。
           - AdGuardHome（\`luci-app-adguardhome-tk\` + 预置核心）、DDNSTO、Lucky、Argon 主题。
           - DiskMan / Ttyd / FileManager / HomeProxy / UPnP / Autoreboot / AttendedSysupgrade 及其中文包。
-          - 两版均完整包含 \`99-custom\` 首启脚本、Secrets 配置与预置 AGH 核心（默认 LAN：\`http://192.168.0.1\`）。
+          - 两版均完整包含 \`99-custom\` 首启脚本、预置 AGH 核心（默认 LAN：\`http://192.168.0.1\`）；若构建时设置了 Secrets，其明文会随 \`/etc/custom.conf\` 打包进公开固件，请只使用专用/随机密码。
 
           ### 产物说明
           - \`*-squashfs-sysupgrade-lite.itb\` / \`*-squashfs-sysupgrade-docker.itb\`：两版系统本体，刷机时**只选其中一个**（改后缀仅为区分同名文件，不影响 LuCI / \`sysupgrade\` 校验与升级）。

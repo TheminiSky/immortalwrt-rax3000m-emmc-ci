@@ -1,6 +1,6 @@
 # ImmortalWrt CMCC RAX3000M eMMC 云端固件（双版本）
 
-基于 **ImmortalWrt `openwrt-25.12`**（APK 包管理器）为 **中国移动 RAX3000M eMMC 版**（MediaTek MT7981 / Filogic 820，ARM64）定制的 GitHub Actions 云端编译仓库。一次构建同时产出 **无 Docker 精简版** 与 **含 Docker 版** 两套固件，并**合并发布到同一个 GitHub Release**（每次构建只创建 1 个 Release，tag 形如 `rax3000m-emmc-YYYYMMDD-HHMM`）。
+基于 **ImmortalWrt `openwrt-25.12`**（APK 包管理器）为 **中国移动 RAX3000M eMMC 版**（MediaTek MT7981 / Filogic 820，ARM64）定制的 GitHub Actions 云端编译仓库。一次构建同时产出 **无 Docker 精简版** 与 **含 Docker 版** 两套固件，并**合并发布到同一个 GitHub Release**（每次构建只创建 1 个 Release，tag 形如 `rax3000m-emmc-YYYYMMDD-HHMM`，采用北京时间 UTC+8）。
 
 ## ✨ 版本对比
 
@@ -129,7 +129,7 @@ sha256sum -c SHA256SUMS.txt
 ### 编译可靠性与缓存设计
 - **包清单强校验**：`make defconfig` 后逐一检查所有显式请求的 `CONFIG_PACKAGE_<pkg>=y` 是否仍在 `.config` 中，被静默丢弃立即报错退出并打印 Kconfig 块，绝不闷头编译几小时后才缺包；同时强校验 `CONFIG_KERNEL_ZRAM_BACKEND_LZO=y` 与 `CONFIG_KERNEL_ZRAM_BACKEND_ZSTD=y`，保证 zram zstd 后端编入且内核默认压缩器 `ZRAM_DEF_COMP` 有效，不会静默回退或失效。
 - **ccache 正确启用**：同时启用 `CONFIG_DEVEL=y` 与 `CONFIG_CCACHE=y`（缺 `DEVEL` 会导致 ccache 选项被 Kconfig 静默隐藏丢弃），同样做强校验；编译结束打印 `ccache -s` 命中率统计。 另设 `CCACHE_COMPILERCHECK=content`，按编译器二进制内容而非 mtime 校验，避免刷新 `staging_dir` 时间戳时误判编译器变化导致缓存大面积失效。
-- **内核时间戳固定**：以 `SOURCE_DATE_EPOCH` 把 `KBUILD_BUILD_TIMESTAMP` 固定为上游 HEAD 的提交时间，避免每次编译内核 `UTS_VERSION` 变化导致内核/kmod 对象无法命中 ccache；因此 `uname -v` / `/proc/version` 显示的是**上游源码提交日期**而非固件实际编译日期（实际编译时间以 Release 备注为准），不影响 `vermagic` 与模块兼容性。
+- **内核时间戳固定**：以 `SOURCE_DATE_EPOCH` 把 `KBUILD_BUILD_TIMESTAMP` 固定为上游 HEAD 的提交时间，避免每次编译内核 `UTS_VERSION` 变化导致内核/kmod 对象无法命中 ccache；因此 `uname -v` / `/proc/version` 显示的是**上游源码提交日期**而非固件实际编译日期（实际编译时间以 Release 备注中的北京时间为准），不影响 `vermagic` 与模块兼容性。
 - **缓存及时落盘与自动清理**：工具链 `staging_dir`（按前缀恢复最新缓存、以 `run_id` 新 key 滚动保存）与 `openwrt/.ccache`（上限 6GB）在主编译完成后**立即用 `actions/cache/save` 保存**，即使后续精简版打包或发布失败也不会丢失数小时的编译缓存；两类新缓存都确认落盘后，自动删除同分支更早的 `ccache-*` / `toolchain-*` 缓存条目，把仓库缓存总量控制在安全范围内（若本轮缓存未保存成功则跳过清理，避免误删最后的可用缓存）。
 - **精简版安全过滤**：ImageBuilder 包列表只取与真实编译产物索引 `Packages.manifest`（兼容 `Packages`）的交集，避免把 Kconfig 内部开关当包名传入导致 `Error 47: no such package`；自动排除与 `dnsmasq-full` / `wpad-openssl` 冲突的默认包，保留 `firewall4` 依赖的 `nftables-json`。
 - **开机服务与保留配置一致性**：需每次开机生效的逻辑统一放在 `files/etc/init.d/custom-boot`，避免因 `uci-defaults` 只执行一次而在普通重启后失效。

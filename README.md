@@ -24,7 +24,7 @@
 - **MT7981 硬件加速**：首次启动默认开启 `flow_offloading` + `flow_offloading_hw`（HFO）以及 5GHz Wi-Fi WED（`options mt7915e wed_enable=Y`）。首次启动同时无条件将 Wi-Fi 国家码设为 `CN`，并默认启用内置 Argon 主题（均可在后台再改）。
 - **实用基础组件**：`dnsmasq-full`（替代默认 dnsmasq）、`wpad-openssl`（完整 WPA3/企业级加密）、`automount` + `block-mount` + `kmod-usb3` + `mkf2fs` + `f2fsck` + `kmod-fs-f2fs`（USB 存储自动挂载与 F2FS 格式化/检查/挂载）、`zram-swap`、`autocore`、`luci` 主题 Argon（已内置，可在「系统 → 语言和界面」手动切换）。
 - **下载/获取命令**：内置 `curl`（OpenSSL 后端，支持 HTTPS）与 GNU `wget-ssl`（替代优先级 400，自动接管 `/usr/bin/wget`），并保留轻量 `uclient-fetch`（`/bin/uclient-fetch`）；配合 `ca-bundle` 可直接跑 `curl`、`wget` 下载脚本或文件。
-- **网络与可靠性增强**：内置 `kmod-tcp-bbr`（自动开启 BBR 拥塞控制）、首启开启双核 `packet_steering`、`sysctl` 轻调优（`files/etc/sysctl.d/99-rax3000m.conf`）、zram 改用 `zstd` 压缩（内核已编入 zstd 后端并保留 lzo-rle 回退）；并启用 **MT7981 硬件看门狗**（由 PID 1 `procd` 原生喂狗，不额外起进程：超时设为硬件上限 31s、保持 5s 高频喂狗并关闭 15s pretimeout panic，避免 Docker 瞬时内存/IO 抖动误触发重启；`touch /etc/watchdog.disabled` 后重启可一键关闭）。
+- **网络与可靠性增强**：内置 `kmod-tcp-bbr`（BBR + 内核内置 `fq_codel` 队列）、首启开启双核 `packet_steering`、`sysctl` 轻调优（含 PMTU 黑洞探测，`files/etc/sysctl.d/99-rax3000m.conf`）、zram 改用 `zstd` 压缩（内核已编入 zstd 后端并保留 lzo-rle 回退）；并启用 **MT7981 硬件看门狗**（由 PID 1 `procd` 原生喂狗，不额外起进程：超时设为硬件上限 31s、保持 5s 高频喂狗并关闭 15s pretimeout panic，避免 Docker 瞬时内存/IO 抖动误触发重启；`touch /etc/watchdog.disabled` 后重启可一键关闭）。
 
 ### 插件与扩展（按需开启）
 | 插件 | 包名 / 来源 | 说明 |
@@ -131,7 +131,7 @@ sha256sum -c SHA256SUMS.txt
 - **ccache 正确启用**：同时启用 `CONFIG_DEVEL=y` 与 `CONFIG_CCACHE=y`（缺 `DEVEL` 会导致 ccache 选项被 Kconfig 静默隐藏丢弃），同样做强校验；编译结束打印 `ccache -s` 命中率统计。 另设 `CCACHE_COMPILERCHECK=content`，按编译器二进制内容而非 mtime 校验，避免刷新 `staging_dir` 时间戳时误判编译器变化导致缓存大面积失效。
 - **内核时间戳固定**：以 `SOURCE_DATE_EPOCH` 把 `KBUILD_BUILD_TIMESTAMP` 固定为上游 HEAD 的提交时间，避免每次编译内核 `UTS_VERSION` 变化导致内核/kmod 对象无法命中 ccache；因此 `uname -v` / `/proc/version` 显示的是**上游源码提交日期**而非固件实际编译日期（实际编译时间以 Release 备注中的北京时间为准），不影响 `vermagic` 与模块兼容性。
 - **缓存及时落盘与自动清理**：工具链 `staging_dir`（按前缀恢复最新缓存、以 `run_id` 新 key 滚动保存）与 `openwrt/.ccache`（上限 6GB）在主编译完成后**立即用 `actions/cache/save` 保存**，即使后续精简版打包或发布失败也不会丢失数小时的编译缓存；两类新缓存都确认落盘后，自动删除同分支更早的 `ccache-*` / `toolchain-*` 缓存条目，把仓库缓存总量控制在安全范围内（若本轮缓存未保存成功则跳过清理，避免误删最后的可用缓存）。
-- **精简版安全过滤**：ImageBuilder 包列表只取与真实编译产物索引 `Packages.manifest`（兼容 `Packages`）的交集，避免把 Kconfig 内部开关当包名传入导致 `Error 47: no such package`；自动排除与 `dnsmasq-full` / `wpad-openssl` 冲突的默认包，保留 `firewall4` 依赖的 `nftables-json`。
+- **精简版安全过滤**：ImageBuilder 包列表只取与真实编译产物索引 `Packages.manifest`（兼容 `Packages`）的交集，避免把 Kconfig 内部开关当包名传入导致 `Error 47: no such package`；自动排除与 `dnsmasq-full` / `wpad-openssl` 冲突的默认包，保留 `firewall4` 依赖的 `nftables-json`；同时剔除 Docker 专属依赖（`tini`、`kmod-veth`、`iptables-nft` 等）以减小精简版体积，若确被其它包依赖仍由 apk 自动补装。
 - **开机服务与保留配置一致性**：需每次开机生效的逻辑统一放在 `files/etc/init.d/custom-boot`，避免因 `uci-defaults` 只执行一次而在普通重启后失效。
 - **第三方源治理（`scripts/diy.sh`）**：
   - 引入 `ddnsto`、`lucky`、`kenzo`、`small` 四个源；清理 `kenzo`/`small` 中与官方源重复的 ddnsto/lucky 包链接，保证使用官方新版插件。

@@ -46,32 +46,43 @@ start() {
   #   1) 超时设为驱动上限 31s、保持 5s 高频喂狗，给 Docker 临时内存/IO 抖动留足恢复窗口；
   #   2) 关闭 pretimeout panic（默认 15s 无喂狗即 panic 重启，容易误伤短暂卡顿）；
   #   3) 开启 magicclose，/etc/watchdog.disabled 存在时允许一键安全关闭看门狗。
-  # 每次开机延迟 15s 等待 ubusd 就绪后执行。
-  # 注意：ImmortalWrt 默认 busybox 未编入 nohup（BUSYBOX_DEFAULT_NOHUP=n），
-  # 后台任务直接以 & 放入后台即可，不要调用 nohup（否则命令不存在且被静默吞掉）。
+  # 每次开机延迟 15s 等待 ubusd 就绪后执行，未就绪时重试（最多 30s）。
+  # 注意 1：ImmortalWrt 默认 busybox 未编入 nohup（BUSYBOX_DEFAULT_NOHUP=n），
+  #          后台任务直接以 & 放入后台即可，不要调用 nohup（否则命令不存在且被静默吞掉）。
+  # 注意 2：OpenWrt 的 ubus CLI 不支持 -q 选项（-q 是 uci 的选项），误用会导致调用恒失败，
+  #          因此这里只用 ubus call ... >/dev/null 2>&1。
   sh -c '
     sleep 15
+    i=0
+    while ! ubus list system >/dev/null 2>&1; do
+      i=$((i + 1))
+      [ "$i" -ge 6 ] && break
+      sleep 5
+    done
     if [ -f /etc/watchdog.disabled ]; then
-      if ubus -q call system watchdog "{\"magicclose\":true,\"stop\":true}" >/dev/null 2>&1; then
+      if ubus call system watchdog "{\"magicclose\":true,\"stop\":true}" >/dev/null 2>&1; then
         logger -t watchdog-tune "已按 /etc/watchdog.disabled 关闭硬件看门狗"
       else
         logger -t watchdog-tune "关闭硬件看门狗失败（ubus system watchdog 调用失败）"
       fi
     else
-      if ubus -q call system watchdog "{\"timeout\":31,\"frequency\":5,\"magicclose\":true}" >/dev/null 2>&1; then
-        pt_seen=0
-        pt_ok=1
-        for p in /sys/class/watchdog/watchdog*/pretimeout; do
-          [ -w "$p" ] || continue
-          pt_seen=$((pt_seen + 1))
-          echo 0 > "$p" 2>/dev/null || pt_ok=0
+      if ubus call system watchdog "{\"timeout\":31,\"frequency\":5,\"magicclose\":true}" >/dev/null 2>&1; then
+        # 关闭 pretimeout panic：优先切到 noop governor，否则尝试写 pretimeout=0
+        pt_ok=0
+        for g in /sys/class/watchdog/watchdog*/pretimeout_governor; do
+          [ -w "$g" ] || continue
+          echo noop > "$g" 2>/dev/null && pt_ok=1
         done
-        if [ "$pt_seen" -gt 0 ] && [ "$pt_ok" = "1" ]; then
-          logger -t watchdog-tune "看门狗调优完成：timeout=31s/frequency=5s/magicclose=true，已关闭 pretimeout"
-        elif [ "$pt_seen" -eq 0 ]; then
-          logger -t watchdog-tune "看门狗调优部分完成：timeout=31s/frequency=5s/magicclose=true，但未找到可写 pretimeout 节点"
+        if [ "$pt_ok" != "1" ]; then
+          for p in /sys/class/watchdog/watchdog*/pretimeout; do
+            [ -w "$p" ] || continue
+            echo 0 > "$p" 2>/dev/null && pt_ok=1
+          done
+        fi
+        if [ "$pt_ok" = "1" ]; then
+          logger -t watchdog-tune "看门狗调优完成：timeout=31s/frequency=5s/magicclose=true，已关闭 pretimeout panic"
         else
-          logger -t watchdog-tune "看门狗调优部分完成：timeout=31s/frequency=5s/magicclose=true，但 pretimeout 写入失败"
+          logger -t watchdog-tune "看门狗调优部分完成：timeout=31s/frequency=5s/magicclose=true；当前内核 pretimeout 只读且仅编译 panic governor，无法关闭 pretimeout panic"
         fi
       else
         logger -t watchdog-tune "看门狗调优失败（ubus system watchdog 调用失败）"

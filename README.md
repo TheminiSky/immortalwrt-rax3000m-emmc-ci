@@ -141,14 +141,13 @@ sha256sum -c SHA256SUMS.txt
   - 预置 AGH 核心使用 GitHub Release 直链下载并核对 `checksums.txt`，避开 API 匿名限流。
 - **第三方源的「编译期内置」与「运行时在线」是两件事**：
   - 这四个 `src-git` 源是**源码包**，在编译期被编进固件本体：装好后 `luci-app-lucky`、`luci-app-ddnsto`、`luci-app-adguardhome-tk` 等直接可用（见「软件包」页的已安装列表），不需要运行时联网。
-  - 但源码包**没有**对应的 `packages.adb` 二进制索引发布到任何公共服务器，所以运行时 `apk` 查不到它们的新版本 → 这些内置的第三方包**无法在线升级**，只能改包清单重新编译（官方 `luci`/`packages` 源里的包则可正常在线升级）。
-  - 若要在线安装/升级第三方插件，用的是 apk 官方的自定义源入口 `/etc/apk/repositories.d/customfeeds.list`（默认内容全部注释）。实测可用的第三方二进制源：
-    ```sh
-    # /etc/apk/repositories.d/customfeeds.list（取消注释或自行追加）
-    https://down.dllkids.xyz/openwrt-feed/25.12/aarch64_cortex-a53/packages.adb
-    ```
-    该源约 894 个包，含 `luci-app-lucky`/`luci-app-ddnsto`/`luci-app-nikki`/`mihomo`/`luci-app-passwall2` 等第三方插件（`https://github.com/Zerogiven-OpenWRT-Packages/package-feed/raw/main/25.12/packages/aarch64_cortex-a53/packages.adb` 也可用，但只有 9 个包，基本无用）。
-    > 注意：第三方源里的同名包是重新打包的版本，`apk upgrade` 时可能覆盖官方包。升级前建议先 `apk policy <包名>` 看清来源与版本，必要时用 `/etc/sysupgrade.conf` 保留或重装对应包。
+  - 但源码包**没有**对应的 `packages.adb` 二进制索引发布到任何公共服务器，所以运行时 `apk` 查不到它们的新版本 → `apk policy` 里只有 `installed` 一行，看着像「装不上/升不了」。实际上内置版本往往已是最新（如 `luci-app-lucky` 3.0.0-r31 与社区源同版本、`luci-app-ddnsto` 4.2.8-r4 比社区源的 4.2.2-r3 还新），要升级就走「改包清单 → 重新编译」这条路（这套 CI 本来就为此设计）。
+  - 社区的**二进制源**走 apk 官方自定义源入口 `/etc/apk/repositories.d/customfeeds.list`。`custom-boot` 每次开机**探测可达后自动追加** dllkids 源（约 894 个包，含 `luci-app-nikki` / `mihomo` / `luci-app-passwall2` / `luci-app-openclash` 等），因此社区插件可以直接在线安装与升级，可用包数量从 10605 增至约 11518。探测不可达时不写入，不会产生 404 噪音；用户自己加的其它源不会被覆盖。
+    > ⚠️ 第三方源里的同名包是重新打包的版本，版本号往往比官方源更高。点「软件包 → 更新全部」时，`sing-box`（1.12.25-r1 → 1.14.11-r1）与 `luci-app-homeproxy`（26.358 → 26.360）会被换成 dllkids 的重打包版；`luci-app-ddnsto` 因为源里版本更旧不会被降级。若不想被动换包，先看 `apk policy <包名>`，或用 `apk add <包>=<版本>` 固定版本：
+    > ```sh
+    > apk add sing-box=1.12.25-r1        # 固定到当前版本
+    > ```
+
 
 ## 📂 仓库目录结构
 

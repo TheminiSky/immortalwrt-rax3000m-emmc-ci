@@ -399,8 +399,11 @@ jobs:
           DEFAULT_PKGS="$(cd "$IB_DIR" && make -s info 2>/dev/null | sed -n 's/^[[:space:]]*Default Packages:[[:space:]]*//p' | tr ' ' '\n' | sed 's/=.*//' || true)"
           EXCLUDES=""
           for dp in $DEFAULT_PKGS; do
-            # libgcc 由所有二进制依赖自动装入；nftables 由 firewall4 依赖的 nftables-json 提供，均勿当冲突默认包排除
-            case "$dp" in kernel|base-files|libc|libgcc|"") continue ;; esac
+            # libgcc 由所有二进制依赖自动装入；nftables 由 firewall4 依赖的 nftables-json 提供；
+            # libustream-openssl 在 IB 默认包中是基础名，而主编译 Packages.manifest 中带 ABI 后缀
+            # （libustream-openssl20201210），精确交集无法匹配；若当冲突默认包排除，精简版会丢失
+            # uclient-fetch 的 HTTPS 后端。三者均不排除，交给 IB/apk 正常解析。
+            case "$dp" in kernel|base-files|libc|libgcc|libustream-openssl|"") continue ;; esac
             if [ "$dp" = "nftables" ] && grep -qx 'nftables-json' lite-pkgs.txt; then continue; fi
             if ! grep -qxF "$dp" lite-pkgs.txt; then
               EXCLUDES="$EXCLUDES -$dp"

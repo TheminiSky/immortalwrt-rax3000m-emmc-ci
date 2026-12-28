@@ -470,8 +470,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # 单次取时间，保证 Release tag 与标题/备注时间完全一致
-          STAMP="$(date +'%Y%m%d-%H%M')"
+          # 单次取时间，保证 Release tag 与标题/备注时间完全一致；
+          # GitHub Runner 默认 UTC，这里统一换算为北京时间（UTC+8）
+          STAMP="$(date -u -d '+8 hours' +'%Y%m%d-%H%M')"
           TAG="rax3000m-emmc-$STAMP"
           NOW="${STAMP:0:4}-${STAMP:4:2}-${STAMP:6:2} ${STAMP:9:2}:${STAMP:11:2}"
           LITE_ITB="$(find artifacts-lite -maxdepth 1 -name '*-sysupgrade.itb' | head -n1)"
@@ -512,7 +513,7 @@ jobs:
           cat > notes.md <<EOF
           > **一次构建 · 双版本合并发布** · ImmortalWrt \`$BRANCH\` · rootfs \`${ROOTFS_SIZE}MB\`
           >
-          > 基于仓库提交 \`${GITHUB_SHA:0:10}\` 构建；上游 ImmortalWrt HEAD：\`${UP_SHORT:-见构建日志}\` · $NOW (UTC)
+          > 基于仓库提交 \`${GITHUB_SHA:0:10}\` 构建；上游 ImmortalWrt HEAD：\`${UP_SHORT:-见构建日志}\` · $NOW（北京时间 UTC+8）
 
           ### 版本选择（按需求二选一下载）
           | 版本 | 系统本体文件 | 大小 | 适用场景 |
@@ -552,7 +553,7 @@ jobs:
           EOF
 
           gh release create "$TAG" "$OUT"/* \
-            --title "RAX3000M eMMC 双版本固件（精简版 + 含 Docker）· $BRANCH · $NOW" \
+            --title "RAX3000M eMMC 双版本固件（精简版 + 含 Docker）· $BRANCH · $NOW（北京时间）" \
             --notes-file notes.md \
             --target "$GITHUB_SHA"
           gh release list --limit 3

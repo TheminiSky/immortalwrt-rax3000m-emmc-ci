@@ -60,7 +60,7 @@ done
 if [ ! -f package/luci-app-adguardhome-tk/Makefile ]; then
   echo "==> 导入 luci-app-adguardhome-tk（单包仓库 → package/）"
   git clone --depth=1 -b main https://github.com/w9315273/luci-app-adguardhome.git \
-    package/luci-app-adguardhome-tk || echo "!! 导入失败，固件将不含该插件"
+    package/luci-app-adguardhome-tk || echo "!! 导入失败，后续 defconfig 强校验会终止编译"
 fi
 
 # ===== 调大 rpcd / LuCI RPC 超时（软件包页面等重操作不易超时）=====

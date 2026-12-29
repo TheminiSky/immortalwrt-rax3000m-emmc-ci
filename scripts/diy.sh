@@ -75,19 +75,23 @@ done
 # 而作者后续稳定版只发布在官网下载站 release.66666.host（如 v3.8.1，另有 v3.10.0beta 测试版）。
 # 这里通过官网稳定的目录 JSON 接口 .lucky-browse.json 自动探测最新 v3.x 稳定版（跳过 beta/rc），
 # 从 checksums.txt 取对应架构包的 SHA256 写入 PKG_HASH，替代原来的 skip 实现完整性校验。
+# 默认选用官网「万吉（wanji）」构建（含消息中心等完整模块，区别于精简的 lucky 构建）；
+# 万吉版压缩包内二进制同样是 lucky，可直接被现有 Makefile 的 Package/lucky/install 安装。
 # 护栏：只跟 v3.x 主版本、探测失败回退 LUCKY_FALLBACK_VERSION；
-#      可用仓库变量 LUCKY_VERSION 固定版本覆盖自动探测。
+#      可用仓库变量 LUCKY_VERSION 固定版本、LUCKY_VARIANT 切换构建（lucky/xiaojv/xiaoman/wanji 等）。
 LUCKY_MK="feeds/lucky/lucky/Makefile"
 LUCKY_BASE_URL="${LUCKY_BASE_URL:-https://release.66666.host}"
 LUCKY_FALLBACK_VERSION="${LUCKY_FALLBACK_VERSION:-3.8.1}"
 LUCKY_ARCH="${LUCKY_ARCH:-arm64}"
+LUCKY_VARIANT="${LUCKY_VARIANT:-wanji}"
 if [ -f "$LUCKY_MK" ]; then
   python3 - "$LUCKY_MK" "${LUCKY_VERSION:-}" "$LUCKY_BASE_URL" \
-    "$LUCKY_FALLBACK_VERSION" "$LUCKY_ARCH" <<'PY'
+    "$LUCKY_FALLBACK_VERSION" "$LUCKY_ARCH" "$LUCKY_VARIANT" <<'PY'
 import json, re, sys, urllib.request
 
-mk, pinned, base, fallback, arch = sys.argv[1:6]
+mk, pinned, base, fallback, arch, variant = sys.argv[1:7]
 base = base.rstrip('/')
+suffix = '' if variant == 'lucky' else f'_{variant}'
 
 def fetch(url, as_json=True):
     req = urllib.request.Request(url, headers={'User-Agent': 'curl/8'})
@@ -98,11 +102,11 @@ def fetch(url, as_json=True):
 def resolve(ver):
     ver = ver.lstrip('v')
     entries = fetch(f'{base}/v{ver}/.lucky-browse.json')
-    build = f'{ver}_lucky'
+    build = f'{ver}_{variant}'
     if not any(e.get('name') == build and e.get('is_dir') for e in entries):
         raise RuntimeError(f'cannot find build {build}')
     files = fetch(f'{base}/v{ver}/{build}/.lucky-browse.json')
-    asset = f'lucky_{ver}_Linux_{arch}.tar.gz'
+    asset = f'lucky_{ver}_Linux_{arch}{suffix}.tar.gz'
     if not any(e.get('name') == asset and not e.get('is_dir') for e in files):
         raise RuntimeError(f'cannot find asset {asset}')
     cs = fetch(f'{base}/v{ver}/{build}/checksums.txt', as_json=False)
@@ -135,14 +139,17 @@ except Exception as e:
 
 text = open(mk, encoding='utf-8').read()
 text = re.sub(r'^PKG_VERSION:=.*$', lambda m: f'PKG_VERSION:={ver}', text, count=1, flags=re.M)
+text = re.sub(r'^PKG_SOURCE:=.*$',
+              lambda m: f'PKG_SOURCE:=lucky_$(PKG_VERSION)_Linux_$(LUCKY_ARCH){suffix}.tar.gz',
+              text, count=1, flags=re.M)
 text = re.sub(r'^PKG_SOURCE_URL:=.*$',
-              lambda m: f'PKG_SOURCE_URL:={base}/v$(PKG_VERSION)/$(PKG_VERSION)_lucky',
+              lambda m: f'PKG_SOURCE_URL:={base}/v$(PKG_VERSION)/$(PKG_VERSION)_{variant}',
               text, count=1, flags=re.M)
 text = re.sub(r'^PKG_HASH:=.*$', lambda m: f'PKG_HASH:={sha}', text, count=1, flags=re.M)
 open(mk, 'w', encoding='utf-8').write(text)
-print(f'==> Lucky 核心：{note} v{ver}（SHA256 {sha[:12]}…）')
+print(f'==> Lucky 核心：{note} v{ver} [{variant}]（SHA256 {sha[:12]}…）')
 PY
-  grep -qF "PKG_SOURCE_URL:=${LUCKY_BASE_URL}/v\$(PKG_VERSION)/\$(PKG_VERSION)_lucky" "$LUCKY_MK" || \
+  grep -qF "PKG_SOURCE_URL:=${LUCKY_BASE_URL}/v\$(PKG_VERSION)/\$(PKG_VERSION)_${LUCKY_VARIANT}" "$LUCKY_MK" || \
     { echo "!! Lucky Makefile 源地址更新失败"; exit 1; }
 else
   echo "!! 未找到 $LUCKY_MK，跳过 Lucky 核心版本同步（启用该包时仍为 GitHub 3.5.0）"

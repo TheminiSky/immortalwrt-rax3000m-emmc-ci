@@ -70,6 +70,84 @@ for dup in ddnsto luci-app-ddnsto lucky luci-app-lucky; do
   done
 done
 
+# ===== 自动同步 Lucky 核心到官网最新稳定版 =====
+# 官方 feeds（gdy666/luci-app-lucky）的 lucky/Makefile 写死 GitHub Release v3.5.0，
+# 而作者后续稳定版只发布在官网下载站 release.66666.host（如 v3.8.1，另有 v3.10.0beta 测试版）。
+# 这里通过官网稳定的目录 JSON 接口 .lucky-browse.json 自动探测最新 v3.x 稳定版（跳过 beta/rc），
+# 从 checksums.txt 取对应架构包的 SHA256 写入 PKG_HASH，替代原来的 skip 实现完整性校验。
+# 护栏：只跟 v3.x 主版本、探测失败回退 LUCKY_FALLBACK_VERSION；
+#      可用仓库变量 LUCKY_VERSION 固定版本覆盖自动探测。
+LUCKY_MK="feeds/lucky/lucky/Makefile"
+LUCKY_BASE_URL="${LUCKY_BASE_URL:-https://release.66666.host}"
+LUCKY_FALLBACK_VERSION="${LUCKY_FALLBACK_VERSION:-3.8.1}"
+LUCKY_ARCH="${LUCKY_ARCH:-arm64}"
+if [ -f "$LUCKY_MK" ]; then
+  python3 - "$LUCKY_MK" "${LUCKY_VERSION:-}" "$LUCKY_BASE_URL" \
+    "$LUCKY_FALLBACK_VERSION" "$LUCKY_ARCH" <<'PY'
+import json, re, sys, urllib.request
+
+mk, pinned, base, fallback, arch = sys.argv[1:6]
+base = base.rstrip('/')
+
+def fetch(url, as_json=True):
+    req = urllib.request.Request(url, headers={'User-Agent': 'curl/8'})
+    with urllib.request.urlopen(req, timeout=25) as r:
+        data = r.read().decode('utf-8')
+    return json.loads(data) if as_json else data
+
+def resolve(ver):
+    ver = ver.lstrip('v')
+    entries = fetch(f'{base}/v{ver}/.lucky-browse.json')
+    build = f'{ver}_lucky'
+    if not any(e.get('name') == build and e.get('is_dir') for e in entries):
+        raise RuntimeError(f'cannot find build {build}')
+    files = fetch(f'{base}/v{ver}/{build}/.lucky-browse.json')
+    asset = f'lucky_{ver}_Linux_{arch}.tar.gz'
+    if not any(e.get('name') == asset and not e.get('is_dir') for e in files):
+        raise RuntimeError(f'cannot find asset {asset}')
+    cs = fetch(f'{base}/v{ver}/{build}/checksums.txt', as_json=False)
+    # 官网 checksums.txt 为 CRLF 换行，逐行拆分解析避免行尾 \r 干扰
+    for line in cs.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1] == asset and re.fullmatch(r'[0-9a-f]{64}', parts[0]):
+            return ver, parts[0]
+    raise RuntimeError(f'cannot find sha256 for {asset}')
+
+try:
+    if pinned:
+        ver, sha = resolve(pinned)
+        note = '按 LUCKY_VERSION 固定'
+    else:
+        root = fetch(f'{base}/.lucky-browse.json')
+        stable = [e['name'][1:] for e in root
+                  if e.get('is_dir') and re.fullmatch(r'v\d+\.\d+\.\d+', e['name'])]
+        # 只跟当前主版本 v3.x，避免跨大版本与 beta/rc 造成配置或插件不兼容
+        stable = [v for v in stable if v.split('.')[0] == '3']
+        if not stable:
+            raise RuntimeError('no stable v3.x release found')
+        ver, sha = resolve(max(stable, key=lambda v: tuple(int(x) for x in v.split('.'))))
+        note = '自动探测官网最新稳定版'
+except Exception as e:
+    if pinned:
+        raise
+    ver, sha = resolve(fallback)
+    note = f'官网探测失败（{e}），回退已验证版本'
+
+text = open(mk, encoding='utf-8').read()
+text = re.sub(r'^PKG_VERSION:=.*$', lambda m: f'PKG_VERSION:={ver}', text, count=1, flags=re.M)
+text = re.sub(r'^PKG_SOURCE_URL:=.*$',
+              lambda m: f'PKG_SOURCE_URL:={base}/v$(PKG_VERSION)/$(PKG_VERSION)_lucky',
+              text, count=1, flags=re.M)
+text = re.sub(r'^PKG_HASH:=.*$', lambda m: f'PKG_HASH:={sha}', text, count=1, flags=re.M)
+open(mk, 'w', encoding='utf-8').write(text)
+print(f'==> Lucky 核心：{note} v{ver}（SHA256 {sha[:12]}…）')
+PY
+  grep -qF "PKG_SOURCE_URL:=${LUCKY_BASE_URL}/v\$(PKG_VERSION)/\$(PKG_VERSION)_lucky" "$LUCKY_MK" || \
+    { echo "!! Lucky Makefile 源地址更新失败"; exit 1; }
+else
+  echo "!! 未找到 $LUCKY_MK，跳过 Lucky 核心版本同步（启用该包时仍为 GitHub 3.5.0）"
+fi
+
 # ===== 非官方 AdGuardHome LuCI 插件（单包扁平仓库，不能作为 src-git feed）=====
 # w9315273/luci-app-adguardhome 根目录直接就是 Makefile（无子目录包结构），
 # 当作 feed 会导致 feeds update 生成空索引、index missing、插件无法被识别。

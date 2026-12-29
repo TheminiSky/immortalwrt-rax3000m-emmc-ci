@@ -126,6 +126,12 @@ jobs:
 
       - name: 添加第三方软件源并执行 diy.sh
         working-directory: openwrt
+        # 仓库 Variables 可选覆盖（未设置时为空，diy.sh 自动使用默认值）
+        env:
+          LUCKY_VERSION: ${{ vars.LUCKY_VERSION }}
+          LUCKY_BASE_URL: ${{ vars.LUCKY_BASE_URL }}
+          LUCKY_FALLBACK_VERSION: ${{ vars.LUCKY_FALLBACK_VERSION }}
+          AGH_VERSION: ${{ vars.AGH_VERSION }}
         run: |
           chmod +x "$GITHUB_WORKSPACE/scripts/diy.sh"
           bash "$GITHUB_WORKSPACE/scripts/diy.sh"

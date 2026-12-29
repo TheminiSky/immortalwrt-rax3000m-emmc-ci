@@ -31,7 +31,7 @@
 |---|---|---|
 | AdGuardHome（社区 TK 版插件） | `luci-app-adguardhome-tk` + `luci-i18n-adguardhome-tk-zh-cn`（来自 [w9315273/luci-app-adguardhome](https://github.com/w9315273/luci-app-adguardhome)） | **已预置官方核心 `v1.0.3`**（linux/arm64，编译时经 SHA256 校验），路径 `/usr/bin/AdGuardHome/AdGuardHome`，与插件默认 `binpath` 一致，首启免下载核心 |
 | DDNSTO | `ddnsto` + `luci-app-ddnsto` + 中文包（官方专用源 `linkease/ddnsto-openwrt-package`） | 内网穿透 / 远程访问 |
-| Lucky | `lucky` + `luci-app-lucky` + 中文包（官方专用源 `gdy666/luci-app-lucky`） | 动态域名 / 端口转发 / 反向代理等 |
+| Lucky | `lucky` + `luci-app-lucky` + 中文包（插件来自 `gdy666/luci-app-lucky`，核心编译期自动同步官网最新 `v3.x` 稳定版 **万吉 wanji 构建**并经 SHA256 校验） | 动态域名 / 端口转发 / 反向代理等；可用仓库变量 `LUCKY_VERSION` / `LUCKY_VARIANT` 覆盖版本与构建 |
 | HomeProxy | `luci-app-homeproxy` + `luci-i18n-homeproxy-zh-cn`（官方 LuCI 源，内置 `sing-box` 与 `kmod-nft-tproxy`） | 透明代理客户端 |
 
 ### 内置的常用 LuCI 应用（均含简体中文包）

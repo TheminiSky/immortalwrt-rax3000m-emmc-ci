@@ -34,6 +34,20 @@ start() {
     fi
   fi
 
+  # ===== Lucky 配置权限兜底 =====
+  # 旧版 Lucky 核心/旧 umask 会把 /etc/config/lucky.daji 下的 .lkcf 写成 0666；
+  # 新版 luci-app-lucky 的 base_key()/root_managed() 要求 root 属主且 group/other 不可写，
+  # 否则服务页会报 "Cannot safely read base configuration; check its size and permissions, then refresh"。
+  # 每次开机幂等修正为 0600（不动文件内容），避免保留配置升级后旧权限复发。
+  LUCKY_DIR="$(uci -q get lucky.@lucky[0].configdir 2>/dev/null)"
+  [ -n "$LUCKY_DIR" ] || LUCKY_DIR='/etc/config/lucky.daji'
+  if [ -d "$LUCKY_DIR" ]; then
+    chmod 700 "$LUCKY_DIR" 2>/dev/null
+    for f in "$LUCKY_DIR"/*.lkcf "$LUCKY_DIR"/admin.toml; do
+      [ -f "$f" ] && [ ! -L "$f" ] && chmod 600 "$f" 2>/dev/null
+    done
+  fi
+
   # ===== 防止同一次开机重复拉起后台任务 =====
   # 首启时 99-custom 会直接 start，随后 rcS 到 S99 又会 start 一次；
   # /tmp 为 tmpfs、重启自动清空，因此每个开机周期仍只执行一次后台任务。

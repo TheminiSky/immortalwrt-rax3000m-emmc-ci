@@ -34,6 +34,66 @@ start() {
     fi
   fi
 
+  # ===== Docker 联网兼容（与 AGH / HomeProxy 共存）=====
+  # 1) AGH / HomeProxy 开启 DNS 劫持后，容器的 UDP 53 会被重定向到 docker0 网关本机
+  #    地址（172.17.0.1:53）；而 dnsmasq 默认只监听 lan，导致容器 DNS 全部
+  #    Connection refused，归集 / 外网请求失败。让 dnsmasq 额外监听 docker0 即可应答。
+  # 2) 防火墙 docker 区域默认缺少 docker→wan 转发与出站 MASQUERADE，容器能访问 LAN
+  #    但出不了 WAN。这里幂等补齐，并只在配置实际变更时重启对应服务。
+  # 仅在固件包含 dockerd 时生效，精简版（无 Docker）自动跳过。
+  if [ -x /etc/init.d/dockerd ]; then
+    if [ -f /etc/config/dhcp ]; then
+      if ! uci -q get dhcp.@dnsmasq[0].interface 2>/dev/null | tr ' ' '\n' | grep -qxF 'docker0'; then
+        uci add_list dhcp.@dnsmasq[0].interface='docker0' 2>/dev/null
+        uci commit dhcp
+        /etc/init.d/dnsmasq restart >/dev/null 2>&1
+        logger -t custom-boot "dnsmasq 已加入 docker0 监听（AGH/HomeProxy DNS 兼容）"
+      fi
+      # 首启/开机时 docker0 往往晚于 dnsmasq 创建；等待其就绪后确认 172.17.0.1:53 已监听，
+      # 未监听才重启 dnsmasq，避免每次开机无条件重启造成短暂断网。
+      sh -c '
+        i=0
+        while [ $i -lt 12 ]; do
+          ip link show dev docker0 >/dev/null 2>&1 && break
+          sleep 5
+          i=$((i + 1))
+        done
+        ip link show dev docker0 >/dev/null 2>&1 || exit 0
+        sleep 2
+        if ! netstat -lnt 2>/dev/null | grep -q "172\.17\.0\.1:53"; then
+          /etc/init.d/dnsmasq restart >/dev/null 2>&1
+          logger -t custom-boot "docker0 就绪，已重启 dnsmasq 监听容器 DNS"
+        fi
+      ' >/dev/null 2>&1 &
+    fi
+
+    if [ -f /etc/config/firewall ]; then
+      FW_CHANGED=0
+      DOCKER_ZONE="$(uci -q show firewall 2>/dev/null | grep -F ".name='docker'" | head -n1 | cut -d. -f2 | cut -d= -f1)"
+      if [ -n "$DOCKER_ZONE" ]; then
+        [ "$(uci -q get firewall."$DOCKER_ZONE".forward)" = 'ACCEPT' ] || { uci -q set firewall."$DOCKER_ZONE".forward='ACCEPT'; FW_CHANGED=1; }
+        [ "$(uci -q get firewall."$DOCKER_ZONE".masq)" = '1' ] || { uci -q set firewall."$DOCKER_ZONE".masq='1'; FW_CHANGED=1; }
+      fi
+      HAS_DOCKER_FWD=0
+      for s in $(uci -q show firewall 2>/dev/null | grep -F ".src='docker'" | cut -d. -f2 | cut -d= -f1); do
+        if [ "$(uci -q get firewall."$s".dest)" = 'wan' ]; then HAS_DOCKER_FWD=1; break; fi
+      done
+      if [ "$HAS_DOCKER_FWD" = '0' ]; then
+        s="$(uci add firewall forwarding 2>/dev/null)"
+        if [ -n "$s" ]; then
+          uci -q set firewall."$s".src='docker'
+          uci -q set firewall."$s".dest='wan'
+          FW_CHANGED=1
+        fi
+      fi
+      if [ "$FW_CHANGED" = '1' ]; then
+        uci commit firewall
+        /etc/init.d/firewall restart >/dev/null 2>&1
+        logger -t custom-boot "防火墙已补齐 docker→wan 转发与出站 NAT"
+      fi
+    fi
+  fi
+
   # ===== Lucky 配置权限兜底 =====
   # 旧版 Lucky 核心/旧 umask 会把 /etc/config/lucky.daji 下的 .lkcf 写成 0666；
   # 新版 luci-app-lucky 的 base_key()/root_managed() 要求 root 属主且 group/other 不可写，

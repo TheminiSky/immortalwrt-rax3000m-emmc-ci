@@ -34,6 +34,34 @@ start() {
     fi
   fi
 
+  # ===== AdGuardHome 工作目录迁移到持久存储（省 tmpfs 内存）=====
+  # 默认 workdir=/tmp/AdGuardHome 时，querylog.json（可达 20MB+）与过滤规则常驻 tmpfs，
+  # 既占物理内存又在重启后丢失。若 /overlay 为 ext4/f2fs（非 jffs2，init 不会把 db 软链回 /tmp），
+  # 则幂等迁移到 /overlay/AdGuardHome，并清理旧的 tmpfs 目录。
+  if [ -f /etc/config/AdGuardHome ] && [ -x /etc/init.d/AdGuardHome ]; then
+    AGH_OLD_DIR="$(uci -q get AdGuardHome.AdGuardHome.workdir 2>/dev/null)"
+    if [ "$AGH_OLD_DIR" != '/overlay/AdGuardHome' ]; then
+      AGH_OVERLAY_FS="$(awk '$2 == "/overlay" { print $3; exit }' /proc/mounts 2>/dev/null)"
+      if [ "$AGH_OVERLAY_FS" = 'ext4' ] || [ "$AGH_OVERLAY_FS" = 'f2fs' ]; then
+        mkdir -p /overlay/AdGuardHome/data
+        if [ -d "$AGH_OLD_DIR/data" ] && [ -z "$(ls -A /overlay/AdGuardHome/data 2>/dev/null)" ]; then
+          cp -a "$AGH_OLD_DIR/data/." /overlay/AdGuardHome/data/ 2>/dev/null
+        fi
+        uci set AdGuardHome.AdGuardHome.workdir='/overlay/AdGuardHome'
+        uci commit AdGuardHome
+        /etc/init.d/AdGuardHome restart >/dev/null 2>&1
+        # 新目录生效且旧目录位于 tmpfs 时清理，避免继续占用内存
+        if [ "$AGH_OLD_DIR" = '/tmp/AdGuardHome' ] && [ -d /tmp/AdGuardHome ]; then
+          AGH_PID="$(pgrep -f '/usr/bin/AdGuardHome/AdGuardHome -c' 2>/dev/null | head -n1)"
+          if [ -z "$AGH_PID" ] || tr '\0' ' ' < "/proc/$AGH_PID/cmdline" 2>/dev/null | grep -q -- '-w /overlay/AdGuardHome'; then
+            rm -rf /tmp/AdGuardHome
+          fi
+        fi
+        logger -t custom-boot "AdGuardHome 工作目录已迁移至 /overlay/AdGuardHome"
+      fi
+    fi
+  fi
+
   # ===== Docker 联网兼容（与 AGH / HomeProxy 共存）=====
   # 1) AGH / HomeProxy 开启 DNS 劫持后，容器的 UDP 53 会被重定向到 docker0 网关本机
   #    地址（172.17.0.1:53）；而 dnsmasq 默认只监听 lan，导致容器 DNS 全部
